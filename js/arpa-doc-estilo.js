@@ -168,17 +168,20 @@ ${P} .brand-bank-info{background:#F5F6F9!important;border:none!important;border-
     });
   }
 
-  // El número del formato se imprime como texto: el PDF dibujaba el campo cortado ("A" en vez de "AP-038").
+  // El número del documento se imprime como texto: el PDF dibujaba el campo cortado ("A" en vez de
+  // "AP-038" en el informe; "AP-COT" en vez de "AP-COT-232" en la cotización, 1-dic-2026, con zoom del PC).
   function numeroComoTexto() {
-    const input = document.getElementById('numero-formato');
-    if (!input || input.hasAttribute('data-arpa-num-oculto')) return;
-    const valor = String(input.value || '').trim();
-    if (!valor) return;
-    const span = document.createElement('span');
-    span.className = 'arpa-num-pdf';
-    span.textContent = valor;
-    input.setAttribute('data-arpa-num-oculto', '1');
-    input.insertAdjacentElement('afterend', span);
+    ['numero-formato', 'numero-cot'].forEach((id) => {
+      const input = document.getElementById(id);
+      if (!input || input.tagName !== 'INPUT' || input.hasAttribute('data-arpa-num-oculto')) return;
+      const valor = String(input.value || '').trim();
+      if (!valor) return;
+      const span = document.createElement('span');
+      span.className = 'arpa-num-pdf';
+      span.textContent = valor;
+      input.setAttribute('data-arpa-num-oculto', '1');
+      input.insertAdjacentElement('afterend', span);
+    });
   }
 
   function restaurarNumero() {
