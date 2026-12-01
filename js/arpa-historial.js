@@ -1089,3 +1089,166 @@
     document.getElementById('btn-exportar-historial')?.addEventListener('click', exportCSV);
   });
 })(window);
+
+/**
+ * Directorio de clientes siempre completo (Arlen, 1-dic-2026).
+ * Lo hecho en otro aparato llega de la nube sin NIT, teléfono ni correo, y el cliente no
+ * entraba al directorio: al escribirlo solo se cargaba el nombre. Ahora:
+ *  - Al abrir la app y cada vez que el historial cambia (también al llegar de la nube), los
+ *    clientes del historial que faltan pasan al directorio con los datos de sus documentos
+ *    (cotización, informe o cuenta de cobro). Nunca pisa un dato que ya esté lleno.
+ *  - Un link con #importar-clientes=<datos> agrega clientes de una sola vez (los datos van en
+ *    la parte del link que no sale del celular), con confirmación.
+ */
+(function (global) {
+  'use strict';
+  if (typeof document === 'undefined') return;
+  const CLIENTES_KEY = 'arpa_suite_clientes';
+  const HISTORIAL_KEY = 'arpa_suite_servicio_historial';
+  const IMPORT_HASH = '#importar-clientes=';
+  const CAMPOS = ['ciudad', 'nit', 'tel', 'email', 'dir'];
+
+  const txt = (v) => String(v == null ? '' : v).trim();
+  const vacio = (v) => { const t = txt(v); return !t || /^n\.?\s?a\.?$/i.test(t); };
+  function leer(k) {
+    try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+
+  /** Datos del cliente que trae un registro del historial (cada módulo los guarda distinto). */
+  function datosDeRegistro(r) {
+    const s = r && r.fullSnapshot && typeof r.fullSnapshot === 'object' ? r.fullSnapshot : {};
+    const cc = s.cliente && typeof s.cliente === 'object' ? s.cliente : {};
+    return {
+      nombre: txt(r && r.cliente),
+      ciudad: txt(r && r.ciudad) || txt(s.ciudad) || txt(s['formato-cliente-ciudad']),
+      nit: txt(s.nit) || txt(s['formato-cliente-nit']) || txt(cc.doc),
+      tel: txt(s.tel) || txt(s['formato-cliente-tel']) || txt(cc.tel),
+      email: txt(s.email),
+      dir: txt(s['formato-cliente-direccion']) || txt(cc.dir)
+    };
+  }
+
+  /** Une clientes al directorio: agrega los que faltan y llena solo los campos vacíos. */
+  function unirAlDirectorio(lista) {
+    const clientes = leer(CLIENTES_KEY);
+    const idx = new Map(clientes.map((c, i) => [txt(c && c.nombre).toLowerCase(), i]));
+    let cambios = 0;
+    (lista || []).forEach((d) => {
+      const nombre = txt(d && d.nombre);
+      if (!nombre) return;
+      const k = nombre.toLowerCase();
+      if (!idx.has(k)) {
+        const nuevo = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), nombre: nombre };
+        CAMPOS.forEach((f) => { nuevo[f] = vacio(d[f]) ? '' : txt(d[f]); });
+        nuevo.updatedAt = new Date().toISOString();
+        clientes.push(nuevo);
+        idx.set(k, clientes.length - 1);
+        cambios++;
+        return;
+      }
+      const c = clientes[idx.get(k)];
+      let tocado = false;
+      CAMPOS.forEach((f) => { if (vacio(c[f]) && !vacio(d[f])) { c[f] = txt(d[f]); tocado = true; } });
+      if (tocado) { c.updatedAt = new Date().toISOString(); cambios++; }
+    });
+    if (!cambios) return 0;
+    try {
+      localStorage.setItem(CLIENTES_KEY, JSON.stringify(clientes.slice(0, 500)));
+      document.dispatchEvent(new CustomEvent('arpa:clientes-updated'));
+    } catch (e) { return 0; }
+    return cambios;
+  }
+
+  /** Clientes del historial con los datos más nuevos que tenga cada uno. */
+  function clientesDelHistorial() {
+    const registros = leer(HISTORIAL_KEY).slice().sort((a, b) =>
+      txt(b && (b.savedAt || b.fecha)).localeCompare(txt(a && (a.savedAt || a.fecha))));
+    const porNombre = new Map();
+    registros.forEach((r) => {
+      const d = datosDeRegistro(r);
+      if (!d.nombre) return;
+      const k = d.nombre.toLowerCase();
+      const acc = porNombre.get(k);
+      if (!acc) { porNombre.set(k, d); return; }
+      CAMPOS.forEach((f) => { if (vacio(acc[f]) && !vacio(d[f])) acc[f] = d[f]; });
+    });
+    return Array.from(porNombre.values());
+  }
+
+  function completarDirectorio() {
+    try { return unirAlDirectorio(clientesDelHistorial()); } catch (e) { return 0; }
+  }
+
+  function leerImportDelLink() {
+    const h = String(global.location && global.location.hash || '');
+    if (h.indexOf(IMPORT_HASH) !== 0) return null;
+    try {
+      let b64 = h.slice(IMPORT_HASH.length).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+      const lista = JSON.parse(new TextDecoder().decode(bytes));
+      return Array.isArray(lista) ? lista : null;
+    } catch (e) { return null; }
+  }
+
+  function importarDelLink() {
+    const lista = leerImportDelLink();
+    if (!lista) return;
+    try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* sin historial */ }
+    const n = lista.filter((d) => txt(d && d.nombre)).length;
+    if (!n) return;
+    const ok = global.confirm('¿Agregar ' + n + ' clientes a tu directorio? No se borra ni se cambia nada de lo que ya tienes.');
+    if (!ok) return;
+    const cambios = unirAlDirectorio(lista);
+    global.alert(cambios ? 'Listo: directorio actualizado (' + cambios + ' clientes).' : 'Esos clientes ya estaban completos en tu directorio.');
+  }
+
+  function engancharRender() {
+    const H = global.ArpaHistorial;
+    if (!H || typeof H.render !== 'function' || H.render.__directorio) return;
+    const orig = H.render;
+    H.render = function () {
+      const r = orig.apply(this, arguments);
+      completarDirectorio();
+      return r;
+    };
+    H.render.__directorio = true;
+  }
+
+  /**
+   * Una sola vez por aparato (1-dic-2026): sube a la nube el detalle de los documentos que
+   * este aparato tiene completos, para que lleguen a los demás aparatos (PC, celular y tablet).
+   * El servidor (v45) ya guarda el detalle; antes lo descartaba. Va de a uno y en calma.
+   */
+  const DETALLE_FLAG = 'arpa_detalle_nube_subido_v1';
+  function subirDetalleUnaVez() {
+    const C = global.ArpaCloudSync;
+    if (!C || typeof C.pushHistorialEntry !== 'function') return;
+    try { if (localStorage.getItem(DETALLE_FLAG)) return; } catch (e) { return; }
+    const con = leer(HISTORIAL_KEY).filter((r) => r && r.id && r.fullSnapshot && typeof r.fullSnapshot === 'object');
+    let i = 0;
+    let fallos = 0;
+    const siguiente = () => {
+      if (i >= con.length) {
+        // Si alguno no subió (sin señal), se vuelve a intentar la próxima vez que se abra la app.
+        if (!fallos) { try { localStorage.setItem(DETALLE_FLAG, new Date().toISOString()); } catch (e) { /* sin almacenamiento */ } }
+        return;
+      }
+      const r = con[i++];
+      Promise.resolve(C.pushHistorialEntry(r)).catch(() => false).then((ok) => { if (!ok) fallos++; setTimeout(siguiente, 800); });
+    };
+    setTimeout(siguiente, 15000);
+  }
+
+  function init() {
+    engancharRender();
+    completarDirectorio();
+    importarDelLink();
+    subirDetalleUnaVez();
+    global.addEventListener('storage', (e) => { if (e.key === HISTORIAL_KEY) completarDirectorio(); });
+  }
+
+  global.ArpaDirectorioClientes = { datosDeRegistro, unirAlDirectorio, clientesDelHistorial, completarDirectorio, leerImportDelLink, subirDetalleUnaVez };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(init, 0));
+  else setTimeout(init, 0);
+})(typeof window !== 'undefined' ? window : globalThis);
