@@ -93,13 +93,49 @@
     }
   }
 
-  function finishFromPrimerMinuto(result) {
+  // El servidor de licencias no guarda logos de más de 40.000 caracteres: el de la bienvenida se
+  // achica igual que en Configuración (400 px) y, si aún es grande, se pasa a JPEG con fondo blanco.
+  const LOGO_MAX_CHARS = 38000;
+  function logoAJpeg(dataUrl, calidad, maxLado) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const lado = Math.max(img.naturalWidth || 1, img.naturalHeight || 1);
+          const k = Math.min(1, (maxLado || 400) / lado);
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round((img.naturalWidth || 1) * k));
+          c.height = Math.max(1, Math.round((img.naturalHeight || 1) * k));
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', calidad));
+        } catch (e) { resolve(dataUrl); }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+  async function achicarLogo(dataUrl) {
+    if (!dataUrl || String(dataUrl).indexOf('data:image/') !== 0) return dataUrl || '';
+    let out = dataUrl;
+    try { if (global.ArpaBrand?.compressLogoDataUrl) out = await global.ArpaBrand.compressLogoDataUrl(dataUrl); } catch (e) { out = dataUrl; }
+    if (out.length > LOGO_MAX_CHARS) out = await logoAJpeg(out, 0.8);
+    if (out.length > LOGO_MAX_CHARS) out = await logoAJpeg(out, 0.6);
+    if (out.length > LOGO_MAX_CHARS) out = await logoAJpeg(out, 0.6, 280);
+    if (out.length > LOGO_MAX_CHARS) out = await logoAJpeg(out, 0.5, 200);
+    return out;
+  }
+
+  async function finishFromPrimerMinuto(result) {
     const oficioId = global.ArpaOficios?.normalizeOficioId?.(result.oficioId) || result.oficioId || OFICIO_AUTOMATISMOS;
     try {
       if (global.ArpaBrand?.SETTINGS_CONFIGURED_KEY) {
         localStorage.setItem(global.ArpaBrand.SETTINGS_CONFIGURED_KEY, 'true');
       }
-      global.ArpaBrand?.saveSettings?.({ companyName: result.companyName, logoBase64: result.logo || '' });
+      const logo = await achicarLogo(result.logo || '');
+      global.ArpaBrand?.saveSettings?.({ companyName: result.companyName, logoBase64: logo });
       global.ArpaBrand?.applyToUI?.();
     } catch (e) {
       console.warn('[arpa-onboarding] primer minuto', e);
@@ -174,7 +210,8 @@
     loadDemoCatalog,
     tryShow,
     initOnboarding,
-    renderRubroButtons
+    renderRubroButtons,
+    achicarLogo
   };
 
   document.addEventListener('DOMContentLoaded', () => {
