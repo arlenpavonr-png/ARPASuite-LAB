@@ -58,8 +58,11 @@ function responderPrueba(token, historial, clave) {
   var tieneFotos = historial.some(function (f) { return f.rol === 'cliente' && f.tipo === 'image'; });
   var h = decidirHandoff_(ultimo.texto, { tieneFotos: tieneFotos, reglas: negocio.reglasHandoff });
   var plan = { handoff: h.pasar ? h.motivo : '' };
+  var fija = respuestaFija_(negocio, plan.handoff);
+  if (fija) return { texto: fija, nota: 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
   var sistema = construirSistema_(negocio, {
-    fecha: fechaLegible_(ahora), enHorario: horario.enHorario, cuando: horario.cuando, handoff: plan.handoff
+    fecha: fechaLegible_(ahora), enHorario: horario.enHorario, cuando: horario.cuando, handoff: plan.handoff,
+    tipoPuerta: tipoPuertaEn_(ultimo.texto)
   });
   var claude = llamarClaude_(config, sistema, construirMensajes_(historial, CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES));
   var revision = revisarRespuesta_(negocio, claude.texto, plan, horario.cuando);

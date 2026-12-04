@@ -171,3 +171,19 @@ function reactivarChat() {
   props.deleteProperty('REACTIVAR_NUMERO');
   console.log('Listo: el robot vuelve a contestar en el chat +' + numero + '.');
 }
+
+/**
+ * Empieza de cero un chat (Gerente General, 4-dic-2026: antes de repetir las pruebas de Arlen).
+ * Pone REINICIAR_NUMERO con el número (solo dígitos, con 57) y corra esta función. Las filas viejas
+ * quedan en la hoja para revisarlas, pero el robot ya no las usa, y se quita la pausa por "persona".
+ */
+function reiniciarHistorial() {
+  var props = PropertiesService.getScriptProperties();
+  var numero = String(props.getProperty('REINICIAR_NUMERO') || '').replace(/\D/g, '');
+  if (!numero) { console.log('Falta la propiedad REINICIAR_NUMERO (ej. 573001112233).'); return; }
+  var config = leerConfig_();
+  guardarFila_(hojaConversaciones_(config), NEGOCIOS.automatismos, numero, '', 'sistema', 'reinicio',
+    'Historial reiniciado: el robot empieza de cero en este chat.', '', 'reinicio', Date.now());
+  props.deleteProperty('REINICIAR_NUMERO');
+  console.log('Listo: el chat +' + numero + ' empieza de cero.');
+}

@@ -158,8 +158,8 @@ function esDiaHabil_(ms, horario, festivosExtra) {
 
 /**
  * ¿Cuándo le responde Arlen a un caso que se le pasa ahora?
- * Devuelve { enHorario, cuando } con frases como "hoy mismo", "mañana a primera hora",
- * "el lunes a primera hora".
+ * Devuelve { enHorario, cuando } con frases como "lo antes posible", "mañana a primera hora",
+ * "el lunes a primera hora". En horario no se promete "hoy mismo" (Gerente General, 4-dic-2026).
  */
 function cuandoResponde_(ms, horario, festivosExtra) {
   var h = horaColombia_(ms);
@@ -169,7 +169,7 @@ function cuandoResponde_(ms, horario, festivosExtra) {
     return { enHorario: false, cuando: 'hoy a partir de las ' + horario.desde + ' a. m.' };
   }
   if (enHorario && h.hora < horario.hasta - 1) {
-    return { enHorario: true, cuando: 'hoy mismo' };
+    return { enHorario: true, cuando: 'lo antes posible' };
   }
   // Buscar el siguiente día hábil.
   for (var i = 1; i <= 10; i += 1) {
@@ -224,7 +224,7 @@ function decidirHandoff_(texto, ctx) {
     }],
     // IVA, factura, crédito o financiación: el robot no habla de eso; Arlen confirma el valor final.
     ['iva_credito', function () {
-      return /(\biva\b|\baddi\b|credito|financ|\bcuotas?\b|a plazos)/.test(t);
+      return /(\biva\b|\baddi\b|credito|financ|\bcuotas?\b|a plazos|impuesto|factur)/.test(t);
     }],
     ['medidas_con_fotos', function () {
       return !!ctx.tieneFotos && /\d+([.,]\d+)?\s*(x|por)\s*\d+|\d+([.,]\d+)?\s*(m|mt|mts|metros|cm)\b/.test(t);
@@ -338,7 +338,7 @@ function chatEnPausa_(historial) {
   for (var i = historial.length - 1; i >= 0; i -= 1) {
     var f = historial[i];
     var nota = String(f.nota || '');
-    if (f.rol === 'sistema' && /(^|,)reactivado(,|$)/.test(nota)) return false;
+    if (f.rol === 'sistema' && /(^|,)(reactivado|reinicio)(,|$)/.test(nota)) return false;
     if (f.rol === 'arlen' && normalizar_(f.texto).indexOf(CLAVE_REACTIVAR) !== -1) return false;
     if (f.rol === 'sistema' && /(^|,)pausa_persona(,|$)/.test(nota)) return true;
   }
@@ -348,7 +348,7 @@ function chatEnPausa_(historial) {
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)? Devuelve la lista de las que aparecen. */
 function palabrasProhibidasEn_(texto, lista) {
   var t = String(texto || '');
-  return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) { return 'prohibida_' + re.source.replace(/\b|\W/g, ''); });
+  return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) { return 'prohibida_' + re.source.replace(/\\b/g, '').replace(/[^a-z]/gi, ''); });
 }
 
 /**
@@ -378,16 +378,95 @@ function enSilencio_(historial, ahoraMs, horas) {
   return false;
 }
 
+/* ---------- Revisión del Gerente General a las 5 pruebas de Arlen (4-dic-2026) ---------- */
+
+/**
+ * Lo que vale del historial: desde la última fila del sistema con nota "reinicio" (la pone
+ * reiniciarHistorial() en Apps Script). Lo anterior queda en la hoja pero el robot no lo usa.
+ */
+function historialDesdeReinicio_(historial) {
+  for (var i = historial.length - 1; i >= 0; i -= 1) {
+    var f = historial[i];
+    if (f.rol === 'sistema' && /(^|,)reinicio(,|$)/.test(String(f.nota || ''))) return historial.slice(i + 1);
+  }
+  return historial;
+}
+
+/** Fila del modo borrador: lo que el robot habría respondido. */
+function esBorrador_(f) {
+  return f.rol === 'sistema' && f.tipo === 'borrador' && !!String(f.texto || '').trim();
+}
+
+var TIPOS_PUERTA = [
+  ['corrediza', /corredi|desliz/],
+  ['batiente', /batiente|abatible|\b(dos|2) hojas\b|\b(una|1) hoja\b/],
+  ['de garaje (levadiza o seccional)', /garaj|garage|levadiz|seccional|basculante/],
+  ['cortina enrollable', /cortina|enrollable/],
+  ['techo corredizo', /\btecho/],
+  ['barrera vehicular', /barrera/],
+  ['puerta de vidrio', /vidrio/]
+];
+
+/** Tipo(s) de puerta que nombra un mensaje del cliente ('' si no nombra ninguno). */
+function tipoPuertaEn_(texto) {
+  var t = normalizar_(texto);
+  // "techo corredizo" es techo, no portón corredizo.
+  var sinTecho = t.replace(/techo(s)? corredizo(s)?/g, 'techo');
+  return TIPOS_PUERTA.filter(function (p) { return p[1].test(sinTecho); })
+    .map(function (p) { return p[0]; }).join(' y ');
+}
+
+/** Respuesta fija, sin Claude, para ciertos casos (persona, IVA o crédito). '' si no aplica. */
+function respuestaFija_(negocio, handoff) {
+  return (handoff && (negocio.respuestasFijas || {})[handoff]) || '';
+}
+
+var MOTIVOS_LEGIBLES = {
+  handoff_precio_instalacion: 'preguntó el precio de la instalación',
+  handoff_visita: 'pidió una visita técnica',
+  handoff_compra: 'quiere comprar o pagar',
+  handoff_persona: 'pidió hablar con una persona',
+  handoff_molesto: 'está molesto o se queja',
+  handoff_a_medida: 'pidió una puerta a medida',
+  handoff_iva_credito: 'preguntó por IVA o crédito',
+  handoff_medidas_con_fotos: 'mandó fotos y medidas',
+  precio_no_permitido: 'la respuesta traía un precio no permitido (no se envió)',
+  moneda_extranjera: 'la respuesta traía dólares (no se envió)',
+  valor_con_instalacion: 'la respuesta daba un valor con instalación (no se envió)',
+  prohibida: 'la respuesta mencionaba IVA, crédito o financiación (no se envió)',
+  respuesta_vacia: 'Claude no respondió; salió el mensaje fijo',
+  error_claude: 'Claude no respondió; salió el mensaje fijo',
+  rechazo_claude: 'Claude no quiso responder; salió el mensaje fijo',
+  tope_dia: 'se llegó al tope de respuestas del día',
+  tope_chat: 'este chat llegó a su tope de respuestas del día'
+};
+
+/** Motivo en español claro para los avisos a Arlen (la nota técnica queda en la hoja). */
+function motivoLegible_(nota) {
+  var partes = [];
+  String(nota || '').split(',').forEach(function (c) {
+    c = c.trim();
+    if (!c || c === 'normal' || c === 'respuesta_fija') return;
+    var frase = MOTIVOS_LEGIBLES[c.indexOf('prohibida_') === 0 ? 'prohibida' : c];
+    if (!frase && c.indexOf('media_') === 0) frase = 'mandó ' + descripcionTipo_(c.slice(6));
+    if (!frase) frase = c.replace(/_/g, ' ');
+    if (partes.indexOf(frase) === -1) partes.push(frase);
+  });
+  return partes.join('; ') || 'el robot le pasa el caso';
+}
+
 /**
  * Historial del chat → mensajes para la API de Claude (alternando user/assistant,
  * empezando y terminando en user). Lo que Arlen escribió va como mensaje del negocio.
  */
 function construirMensajes_(historial, max) {
-  var filas = historial.filter(function (f) {
-    return f.rol === 'cliente' || f.rol === 'asistente' || f.rol === 'arlen';
+  var filas = historialDesdeReinicio_(historial).filter(function (f) {
+    return f.rol === 'cliente' || f.rol === 'asistente' || f.rol === 'arlen' || esBorrador_(f);
   }).slice(-(max || 20));
   var mensajes = [];
   filas.forEach(function (f) {
+    // En modo borrador la respuesta no se envía, pero cuenta como lo que contestó el negocio (4-dic-2026):
+    // sin esto los mensajes del cliente se juntan en uno solo y el robot mezcla temas viejos.
     var role = f.rol === 'cliente' ? 'user' : 'assistant';
     var texto = String(f.texto || '').trim();
     if (f.rol === 'cliente' && f.tipo && f.tipo !== 'text') {
@@ -427,6 +506,10 @@ function construirSistema_(negocio, ctx) {
     '- Arlen responde: ' + ctx.cuando + '.'
   ];
   if (ctx.nombre) lineas.push('- Nombre del cliente en WhatsApp: ' + ctx.nombre + ' (úselo con moderación).');
+  if (ctx.tipoPuerta) {
+    lineas.push('- En su ÚLTIMO mensaje el cliente habla de: ' + ctx.tipoPuerta + '. Responda sobre ese tipo de puerta; ' +
+      'no siga con modelos ni tipos de puerta de mensajes anteriores.');
+  }
   if (ctx.handoff) {
     lineas.push('- Este mensaje SÍ se pasa a Arlen (motivo: ' + ctx.handoff + '). Empiece con ' +
       MARCA_HANDOFF + ', diga que le pasa el caso a Arlen y que le responde ' + ctx.cuando + '.');
@@ -587,7 +670,7 @@ function textoAvisoWhatsApp_(tipo, negocio, ev, motivo, respuesta) {
     return '[Borrador] ' + negocio.nombre + '\nCliente ' + cliente + ' escribió: "' + ultimo + '"\n\n' +
       'El robot respondería: "' + textoCorto_(respuesta, 900) + '"\n\nResponder: wa.me/' + ev.cliente;
   }
-  return 'Pasar a Arlen (' + negocio.nombre + '): ' + cliente + '\nMotivo: ' + (motivo || 'sin dato') +
+  return 'Pasar a Arlen (' + negocio.nombre + '): ' + cliente + '\nMotivo: ' + motivoLegible_(motivo) +
     '\nÚltimo mensaje: "' + ultimo + '"\nResponder: wa.me/' + ev.cliente;
 }
 

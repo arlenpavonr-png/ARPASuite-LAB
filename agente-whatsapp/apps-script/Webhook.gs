@@ -82,7 +82,8 @@ function procesarEvento_(ev, config, ahoraMs) {
   var cache = CacheService.getScriptCache();
   var duplicado = !!(ev.wamid && (cache.get('w_' + ev.wamid) ||
     historial.some(function (f) { return f.wamid === ev.wamid; })));
-  var plan = planificar_(ev, { negocio: negocio, config: config, historial: historial, ahoraMs: ahoraMs, duplicado: duplicado });
+  var vigente = historialDesdeReinicio_(historial); // sin lo anterior a un reinicio (pruebas viejas)
+  var plan = planificar_(ev, { negocio: negocio, config: config, historial: vigente, ahoraMs: ahoraMs, duplicado: duplicado });
 
   if (plan.accion === 'ignorar') {
     if (plan.motivo !== 'duplicado') registrar_('info', plan.motivo, ev.phoneNumberId);
@@ -110,11 +111,20 @@ function procesarEvento_(ev, config, ahoraMs) {
     cache.put(claveAcuse, '1', CONTESTADOR_DEFAULTS.AVISO_MEDIA_MIN * 60);
     var acuse = textoAcuse_(negocio, ev.msgTipo, horario.cuando);
     entregar_(config, negocio, ev, acuse, plan.motivo, hoja, ahoraMs);
-    avisarArlen_(config, negocio, ev, plan.motivo, historial, acuse, null, true);
+    avisarArlen_(config, negocio, ev, plan.motivo, vigente, acuse, null, true);
     return plan;
   }
 
   // plan.accion === 'responder'
+  // Persona, IVA o crédito: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
+  var fija = respuestaFija_(negocio, plan.handoff);
+  if (fija) {
+    entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija', hoja, ahoraMs);
+    // Si pide una persona el aviso sale siempre, aunque ya se haya avisado hace poco por ese chat.
+    avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
+    pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
+    return plan;
+  }
   var cupo = usarCupoClaude_(config, ev.cliente, ahoraMs);
   if (!cupo.ok) {
     var fijo = negocio.mensajeHandoff ? negocio.mensajeHandoff(horario.cuando) : mensajeHandoffFijo_(horario.cuando);
@@ -124,14 +134,14 @@ function procesarEvento_(ev, config, ahoraMs) {
         ? 'El robot llegó al tope de ' + config.limites.dia + ' respuestas de hoy. Hasta mañana, a cada cliente le contesta el mensaje fijo de "le paso su caso a Arlen" y usted debe responderle. Si quiere subir el tope, cambie MAX_RESPUESTAS_DIA en las propiedades del script.'
         : 'Un chat llegó al tope de ' + config.limites.chat + ' respuestas de hoy: +' + ev.cliente + ' (https://wa.me/' + ev.cliente + '). Puede ser alguien escribiendo sin parar. Desde ahora ese chat recibe el mensaje fijo y lo atiende usted.');
     }
-    avisarArlen_(config, negocio, ev, plan.motivo + ',' + cupo.motivo, historial, fijo, null, false);
+    avisarArlen_(config, negocio, ev, plan.motivo + ',' + cupo.motivo, vigente, fijo, null, false);
     return plan;
   }
   var sistema = construirSistema_(negocio, {
     fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
-    nombre: ev.nombre, handoff: plan.handoff
+    nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto)
   });
-  var mensajes = construirMensajes_(historial.concat([{ rol: 'cliente', tipo: ev.msgTipo, texto: ev.texto }]),
+  var mensajes = construirMensajes_(vigente.concat([{ rol: 'cliente', tipo: ev.msgTipo, texto: ev.texto }]),
     CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES);
   var claude = llamarClaude_(config, sistema, mensajes);
   var revision = revisarRespuesta_(negocio, claude.texto, plan, horario.cuando);
@@ -139,13 +149,17 @@ function procesarEvento_(ev, config, ahoraMs) {
   entregar_(config, negocio, ev, revision.enviar, nota, hoja, ahoraMs);
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
-    avisarArlen_(config, negocio, ev, nota, historial, revision.enviar, revision.bloqueada ? claude.texto : null, urgente);
+    avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente);
   }
-  // El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026).
+  pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
+  return plan;
+}
+
+/** El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026). */
+function pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs) {
   if (negocio.pausaPersona && plan.handoff === 'persona') {
     guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'pausa', 'Chat en pausa: el cliente pidió una persona.', '', 'pausa_persona', ahoraMs + 1);
   }
-  return plan;
 }
 
 /**
@@ -251,7 +265,7 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
   var cuerpo = [
     'Negocio: ' + negocio.nombre + ' (' + negocio.numeroVisible + ')',
     'Cliente: ' + (ev.nombre || '(sin nombre)') + ' — +' + ev.cliente,
-    'Motivo: ' + motivo,
+    'Motivo: ' + motivoLegible_(motivo),
     'Responder por WhatsApp: https://wa.me/' + ev.cliente,
     '',
     'Para priorizar (pista sacada de lo que escribió el cliente):',
