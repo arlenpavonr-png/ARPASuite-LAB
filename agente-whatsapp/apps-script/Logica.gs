@@ -538,3 +538,43 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   }
   return { enviar: limpio, handoff: handoff, bloqueada: false, motivos: [] };
 }
+
+/* ---------- Avisos a Arlen por WhatsApp (Arlen, 4-dic-2026: el WhatsApp lo abre siempre, el correo no) ---------- */
+
+/** Recorta un texto a `max` caracteres; con `unaLinea` quita saltos de línea (Meta no los acepta en plantillas). */
+function textoCorto_(texto, max, unaLinea) {
+  var t = String(texto || '');
+  if (unaLinea) t = t.replace(/[\r\n\t]+/g, ' ').replace(/ {4,}/g, '   ');
+  t = t.trim();
+  return t.length > max ? t.slice(0, max - 1) + '…' : t;
+}
+
+/**
+ * Texto del aviso por WhatsApp a Arlen. tipo 'borrador': lo que el robot respondería (modo borrador).
+ * Cualquier otro tipo: "Pasar a Arlen" con el motivo.
+ */
+function textoAvisoWhatsApp_(tipo, negocio, ev, motivo, respuesta) {
+  var cliente = (ev.nombre ? ev.nombre + ' ' : '') + '(+' + ev.cliente + ')';
+  var ultimo = textoCorto_(ev.texto || '(' + (ev.msgTipo || 'mensaje') + ')', 300);
+  if (tipo === 'borrador') {
+    return '[Borrador] ' + negocio.nombre + '\nCliente ' + cliente + ' escribió: "' + ultimo + '"\n\n' +
+      'El robot respondería: "' + textoCorto_(respuesta, 900) + '"\n\nResponder: wa.me/' + ev.cliente;
+  }
+  return 'Pasar a Arlen (' + negocio.nombre + '): ' + cliente + '\nMotivo: ' + (motivo || 'sin dato') +
+    '\nÚltimo mensaje: "' + ultimo + '"\nResponder: wa.me/' + ev.cliente;
+}
+
+/** Plantilla cliente_pide_persona (Utilidad, es_CO): nombre, teléfono, último mensaje y número para wa.me. */
+function plantillaPersona_(ev) {
+  var datos = [
+    textoCorto_(ev.nombre || 'Sin nombre', 60, true),
+    '+' + ev.cliente,
+    textoCorto_(ev.texto || '(' + (ev.msgTipo || 'mensaje') + ')', 200, true),
+    String(ev.cliente)
+  ];
+  return {
+    name: 'cliente_pide_persona',
+    language: { code: 'es_CO' },
+    components: [{ type: 'body', parameters: datos.map(function (t) { return { type: 'text', text: t }; }) }]
+  };
+}
