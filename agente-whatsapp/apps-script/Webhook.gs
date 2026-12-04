@@ -31,6 +31,9 @@ function doPost(e) {
       return ContentService.createTextOutput('ok');
     }
     var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    estadosFallidos_(payload).forEach(function (f) {
+      registrar_('aviso', 'meta_no_entregado', '+' + f.destino + ' · ' + f.motivo + ' · ' + f.wamid);
+    });
     var eventos = parsearWebhook_(payload);
     if (!eventos.length) return ContentService.createTextOutput('ok');
     var lock = LockService.getScriptLock();
@@ -278,9 +281,16 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
  * (PLANTILLA_PERSONA_APROBADA=SI), manda la plantilla. Si nada sale, queda el correo y una nota en el Registro.
  */
 function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
-  if (!config.whatsappArlen || !ev.phoneNumberId) return false;
+  if (!config.whatsappArlen) return false; // sin WHATSAPP_ARLEN, solo correo (a propósito)
+  if (!ev.phoneNumberId) {
+    registrar_('aviso', 'whatsapp_arlen_omitido', 'El mensaje no trae phone_number_id');
+    return false;
+  }
   var token = metaToken_(negocio.clave);
-  if (!token) return false;
+  if (!token) {
+    registrar_('aviso', 'whatsapp_arlen_omitido', 'Falta META_TOKEN');
+    return false;
+  }
   var url = 'https://graph.facebook.com/' + config.metaVersion + '/' + ev.phoneNumberId + '/messages';
   var intentos = [{ type: 'text', text: { preview_url: false, body: texto } }];
   if (plantilla && config.plantillaPersona) intentos.push({ type: 'template', template: plantilla });
@@ -292,7 +302,11 @@ function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
         method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token },
         payload: JSON.stringify(cuerpo), muteHttpExceptions: true
       });
-      if (r.getResponseCode() === 200) return true;
+      if (r.getResponseCode() === 200) {
+        var ok = JSON.parse(r.getContentText() || '{}');
+        registrar_('info', 'whatsapp_arlen_ok', intentos[i].type + ' · ' + ((ok.messages && ok.messages[0] && ok.messages[0].id) || ''));
+        return true;
+      }
       registrar_('aviso', 'whatsapp_arlen_' + intentos[i].type + '_' + r.getResponseCode(), r.getContentText().slice(0, 300));
     } catch (err) {
       registrar_('aviso', 'whatsapp_arlen_red', String(err));

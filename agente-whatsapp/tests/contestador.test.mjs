@@ -467,3 +467,21 @@ test('avisos a Arlen por WhatsApp (4-dic-2026): borrador, pasar y plantilla', ()
   for (const d of datos) assert.doesNotMatch(d, /[\r\n\t]/);
   assert.equal(gs.textoCorto_('x'.repeat(500), 200, true).length, 200);
 });
+
+test('estados "failed" de Meta: se leen con su motivo (4-dic-2026)', () => {
+  const payload = { entry: [{ changes: [{ field: 'messages', value: {
+    metadata: { phone_number_id: '111' },
+    statuses: [
+      { id: 'wamid.ok', status: 'delivered', recipient_id: '573003208557' },
+      { id: 'wamid.mal', status: 'failed', recipient_id: '+57 300 320 8557',
+        errors: [{ code: 131047, title: 'Re-engagement message', error_data: { details: 'Fuera de 24 h' } }] }
+    ]
+  } }] }] };
+  const f = gs.estadosFallidos_(payload);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].destino, '573003208557');
+  assert.equal(f[0].wamid, 'wamid.mal');
+  assert.match(f[0].motivo, /131047 Re-engagement message — Fuera de 24 h/);
+  assert.equal(gs.parsearWebhook_(payload).length, 0);
+  assert.equal(gs.estadosFallidos_({}).length, 0);
+});
