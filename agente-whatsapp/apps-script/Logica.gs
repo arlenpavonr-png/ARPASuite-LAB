@@ -90,6 +90,33 @@ function parsearWebhook_(payload) {
   return eventos;
 }
 
+/**
+ * Mensajes que Meta aceptó pero después NO pudo entregar (estado "failed"), con el motivo (4-dic-2026).
+ * Sirve para saber por qué no llegó un aviso a Arlen o una respuesta a un cliente.
+ */
+function estadosFallidos_(payload) {
+  var fallidos = [];
+  ((payload && payload.entry) || []).forEach(function (entrada) {
+    (entrada.changes || []).forEach(function (cambio) {
+      var v = cambio.value || {};
+      if (cambio.field !== 'messages') return;
+      (v.statuses || []).forEach(function (s) {
+        if (s.status !== 'failed') return;
+        var errores = (s.errors || []).map(function (e) {
+          return e.code + ' ' + (e.title || '') + ((e.error_data && e.error_data.details) ? ' — ' + e.error_data.details : '');
+        });
+        fallidos.push({
+          phoneNumberId: String((v.metadata && v.metadata.phone_number_id) || ''),
+          destino: soloDigitos_(s.recipient_id),
+          wamid: String(s.id || ''),
+          motivo: errores.join(' | ') || 'sin detalle'
+        });
+      });
+    });
+  });
+  return fallidos;
+}
+
 function textoDeMensaje_(m) {
   switch (m.type) {
     case 'text': return (m.text && m.text.body) || '';
