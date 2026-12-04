@@ -11,9 +11,17 @@ const NEG = gs.NEGOCIOS.automatismos;
 const COL = (y, m, d, h, min = 0) => Date.UTC(y, m - 1, d, h + 5, min); // hora Colombia → ms UTC
 
 test('filtro de precios: deja pasar solo los de la ficha', () => {
-  const ok = gs.filtrarPrecios_('Bulldozer 850 a $1.459.900 con IVA incluido; visita técnica $80.000.', NEG.preciosPermitidos);
+  const ok = gs.filtrarPrecios_('Raptor 1200 desde $1.399.900; visita técnica $80.000.', NEG.preciosPermitidos);
   assert.equal(ok.ok, true);
-  assert.deepEqual([...ok.encontrados], [1459900, 80000]);
+  assert.deepEqual([...ok.encontrados], [1399900, 80000]);
+  // 4-dic-2026: solo los precios publicados en la web. Bulldozer 850, Bulldog 1100 y Deimos A600 no están.
+  for (const t of ['Bulldozer 850 desde $1.459.900', 'Bulldog 1100 desde $1.799.900', 'Deimos A600 desde $2.391.900']) {
+    assert.equal(gs.filtrarPrecios_(t, NEG.preciosPermitidos).ok, false, t);
+  }
+  for (const t of ['Elite Slide 500 desde $1.199.900', 'Deimos A400 desde $1.948.900', 'Eagle 250 desde $2.199.900',
+    'Phobos A25 desde $3.278.900', 'Shark 1000 desde $1.095.900']) {
+    assert.equal(gs.filtrarPrecios_(t, NEG.preciosPermitidos).ok, true, t);
+  }
   assert.equal(gs.filtrarPrecios_('La visita vale 80 mil pesos', NEG.preciosPermitidos).ok, true);
   // El Fox 1000 Pro se quitó de la web el 18-oct: su precio ya no puede salir.
   assert.equal(gs.filtrarPrecios_('Fox 1000 Pro desde $ 799.900', NEG.preciosPermitidos).ok, false);
@@ -30,8 +38,8 @@ test('filtro de precios: bloquea valores inventados', () => {
 });
 
 test('filtro de precios: precio permitido junto a "instalación" sin aclarar que va aparte', () => {
-  assert.equal(gs.filtrarPrecios_('Con instalación queda en $1.459.900', NEG.preciosPermitidos).ok, false);
-  assert.equal(gs.filtrarPrecios_('Desde $1.459.900 con IVA incluido; la instalación se cotiza aparte.', NEG.preciosPermitidos).ok, true);
+  assert.equal(gs.filtrarPrecios_('Con instalación queda en $1.399.900', NEG.preciosPermitidos).ok, false);
+  assert.equal(gs.filtrarPrecios_('Desde $1.399.900; la instalación se cotiza aparte.', NEG.preciosPermitidos).ok, true);
 });
 
 test('handoff: casos que se pasan a Arlen', () => {
@@ -356,4 +364,88 @@ test('integración: el correo de "pasar a Arlen" trae la pista para priorizar', 
   assert.match(caso.subject, /\[PRIORIDAD ALTA\]/);
   assert.match(caso.body, /Ciudad: itagui \(zona de instalación\)/);
   assert.match(caso.body, /Urgencia: ALTA/);
+});
+/* ---------- 8 correcciones del Paso 0 (Arlen y el Gerente General, 4-dic-2026) ---------- */
+
+test('(a)(b) no salen IVA, Addi ni crédito: la respuesta se cambia por el mensaje fijo', () => {
+  for (const t of ['El precio ya tiene el IVA incluido.', 'Puede pagar con Addi.', 'Se lo dejamos a crédito.',
+    'Tenemos financiación a 6 cuotas.']) {
+    const r = gs.revisarRespuesta_(NEG, t, { handoff: '' }, 'hoy mismo');
+    assert.equal(r.handoff, true, t);
+    assert.match(r.enviar, /Arlen/, t);
+    assert.ok(r.motivos.some((m) => /^prohibida_/.test(m)), t);
+  }
+  const bien = gs.revisarRespuesta_(NEG, 'Elite Slide 500 desde $1.199.900; la instalación se cotiza aparte.', { handoff: '' }, 'hoy mismo');
+  assert.equal(bien.handoff, false);
+  assert.match(bien.enviar, /1\.199\.900/);
+});
+
+test('(a)(b)(c) el cerebro no menciona IVA incluido y dice que no cotiza a medida', () => {
+  const c = gs.CEREBRO_AUTOMATISMOS;
+  assert.doesNotMatch(c, /IVA incluido/);
+  assert.doesNotMatch(c, /tarjeta de crédito/);
+  assert.match(c, /NUNCA mencione el IVA/);
+  assert.match(c, /Arlen le confirma el valor final/);
+  assert.match(c, /No cotiza puertas a medida/);
+  assert.match(c, /Raptor 1200 desde \$1\.399\.900/);
+});
+
+test('(c) puertas a medida, IVA o crédito pasan el caso a Arlen', () => {
+  for (const t of ['¿Ustedes fabrican la puerta a la medida?', 'Necesito una puerta nueva', '¿Eso incluye IVA?',
+    '¿Lo puedo pagar a crédito?', '¿Manejan cuotas?']) {
+    assert.equal(gs.decidirHandoff_(t, {}).pasar, true, t);
+  }
+  // ARPA Suite no usa estas reglas.
+  assert.equal(gs.decidirHandoff_('¿Eso incluye IVA?', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
+});
+
+test('(e) chat en pausa tras pedir una persona, hasta #robot o reactivarChat', () => {
+  const pausa = { rol: 'sistema', tipo: 'pausa', nota: 'pausa_persona', texto: '' };
+  assert.equal(gs.chatEnPausa_([]), false);
+  assert.equal(gs.chatEnPausa_([pausa]), true);
+  assert.equal(gs.chatEnPausa_([pausa, { rol: 'cliente', texto: 'hola?' }]), true);
+  assert.equal(gs.chatEnPausa_([pausa, { rol: 'arlen', texto: 'Listo, #robot' }]), false);
+  assert.equal(gs.chatEnPausa_([pausa, { rol: 'sistema', nota: 'reactivado' }]), false);
+  assert.equal(gs.chatEnPausa_([{ rol: 'sistema', nota: 'reactivado' }, pausa]), true);
+});
+
+test('(d) fila del Tablero de ventas con origen "WhatsApp robot"', () => {
+  const fila = gs.filaTablero_({ cliente: '573001112233', nombre: 'Ana', texto: 'Hola, vivo en Envigado y tengo un portón corredizo' },
+    '04/12/2026', NEG.origenTablero);
+  assert.deepEqual([...fila.slice(0, 6)], ['04/12/2026', 'Ana', 'envigado', 'WhatsApp robot', 'Corrediza', 'Nuevo']);
+  assert.match(fila[9], /^Tel\. \+573001112233\. Primer mensaje: "Hola, vivo en Envigado/);
+  assert.equal(fila.length, 10);
+});
+
+test('(h) el modelo por defecto es Haiku y no pide reintento con otro modelo', () => {
+  assert.equal(gs.CONTESTADOR_DEFAULTS.CLAUDE_MODELO, 'claude-haiku-5-5');
+  const cuerpo = gs.cuerpoClaude_('claude-haiku-5-5', [], [{ role: 'user', content: 'Hola' }]);
+  assert.equal(cuerpo.model, 'claude-haiku-5-5');
+  assert.equal(cuerpo.fallbacks, undefined);
+});
+
+test('integración (d)(e): anota en el Tablero, y si pide una persona el robot se calla hasta #robot', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }));
+  const tablero = ent.gs.SpreadsheetApp.create('Tablero de ventas (simulado)');
+  tablero.insertSheet('Contactos');
+  ent.estado.props.TABLERO_SHEET_ID = tablero.getId();
+  const cli = '573007778899';
+  sim.postear(ent, sim.texto(ent, cli, 'Marta', 'Hola, tengo una puerta de garaje en Bello'));
+  const filas = tablero.getSheetByName('Contactos').filas;
+  assert.equal(filas.length, 1, 'cliente nuevo anotado');
+  assert.equal(filas[0][3], 'WhatsApp robot');
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'Marta', 'Quiero hablar con una persona'));
+  assert.equal(filas.length, 1, 'no se anota dos veces');
+  const enviadosAntes = ent.estado.enviados.length;
+  assert.ok(ent.estado.correos.some((c) => /Pasar a Arlen/.test(c.subject) && /#robot/.test(c.body)), 'aviso a Arlen');
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'Marta', '¿Hola? ¿Siguen ahí?'));
+  assert.equal(ent.estado.enviados.length, enviadosAntes, 'en pausa: no contesta');
+  // Arlen escribe #robot desde el celular y pasan las 12 h de silencio: vuelve a contestar.
+  sim.postear(ent, sim.ecoArlen(ent, cli, '#robot'));
+  ent.estado.reloj += 13 * 3600000;
+  sim.postear(ent, sim.texto(ent, cli, 'Marta', 'Otra pregunta'));
+  assert.equal(ent.estado.enviados.length, enviadosAntes + 1, 'reactivado');
 });

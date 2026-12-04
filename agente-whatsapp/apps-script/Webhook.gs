@@ -7,6 +7,7 @@ var CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 var CLAUDE_VERSION = '2023-06-01';
 var CLAUDE_BETAS = 'server-side-fallback-2026-07-01';
 var HOJA_CONVERSACIONES = 'Conversaciones';
+var HOJA_TABLERO = 'Contactos'; // pestaña del Tablero de ventas
 var HOJA_REGISTRO = 'Registro';
 var COLUMNAS = ['fecha', 'ms', 'negocio', 'phone_number_id', 'cliente', 'nombre', 'rol', 'tipo', 'texto', 'wamid', 'nota'];
 
@@ -94,6 +95,8 @@ function procesarEvento_(ev, config, ahoraMs) {
   }
 
   guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'cliente', ev.msgTipo, ev.texto, ev.wamid, plan.motivo, ev.timestampMs || ahoraMs);
+  var esNuevo = !historial.some(function (f) { return f.rol === 'cliente'; });
+  if (esNuevo && negocio.anotaTablero) anotarTablero_(config, negocio, ev, ahoraMs);
   if (plan.accion === 'registrar') return plan;
 
   var horario = cuandoResponde_(ahoraMs, negocio.horario, config.festivosExtra);
@@ -135,7 +138,27 @@ function procesarEvento_(ev, config, ahoraMs) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
     avisarArlen_(config, negocio, ev, nota, historial, revision.enviar, revision.bloqueada ? claude.texto : null, urgente);
   }
+  // El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026).
+  if (negocio.pausaPersona && plan.handoff === 'persona') {
+    guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'pausa', 'Chat en pausa: el cliente pidió una persona.', '', 'pausa_persona', ahoraMs + 1);
+  }
   return plan;
+}
+
+/**
+ * Anota un cliente nuevo en la pestaña "Contactos" del Tablero de ventas (Arlen, 4-dic-2026).
+ * Solo si existe la propiedad TABLERO_SHEET_ID. Si falla, se registra y el robot sigue.
+ */
+function anotarTablero_(config, negocio, ev, ahoraMs) {
+  if (!config.tableroSheetId) return;
+  try {
+    var h = horaColombia_(ahoraMs);
+    var fecha = (h.dia < 10 ? '0' : '') + h.dia + '/' + (h.mes < 9 ? '0' : '') + (h.mes + 1) + '/' + h.anio;
+    SpreadsheetApp.openById(config.tableroSheetId).getSheetByName(HOJA_TABLERO)
+      .appendRow(filaTablero_(ev, fecha, negocio.origenTablero));
+  } catch (err) {
+    registrar_('error', 'tablero', String(err));
+  }
 }
 
 /** Envía al cliente (o, en modo borrador, le manda a Arlen el borrador) y lo guarda. */
@@ -239,7 +262,8 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
     'Conversación reciente:',
     ultimos.join('\n') || '  (primer mensaje)',
     '',
-    'Si usted le escribe desde su celular, el asistente se calla en ese chat por ' + config.silencioHoras + ' horas.'
+    'Si usted le escribe desde su celular, el asistente se calla en ese chat por ' + config.silencioHoras + ' horas.',
+    negocio.pausaPersona && /persona/.test(motivo) ? 'El cliente pidió una persona: el robot NO vuelve a contestar en ese chat hasta que usted escriba ' + CLAVE_REACTIVAR + ' en ese chat o corra reactivarChat en Apps Script.' : ''
   ].join('\n');
   var prioridad = lead.urgencia === 'ALTA' ? '[PRIORIDAD ALTA] ' : '';
   enviarCorreo_(config, (urgente ? '[URGENTE] ' : '') + prioridad + 'Pasar a Arlen: ' + (ev.nombre || '+' + ev.cliente) + ' (' + negocio.nombre + ')', cuerpo);
@@ -311,7 +335,7 @@ function leerHistorial_(hoja, negocioClave, cliente) {
   return valores.filter(function (f) {
     return f[2] === negocioClave && String(f[4]) === String(cliente);
   }).map(function (f) {
-    return { ms: Number(f[1]), rol: f[6], tipo: f[7], texto: String(f[8] || ''), wamid: String(f[9] || '') };
+    return { ms: Number(f[1]), rol: f[6], tipo: f[7], texto: String(f[8] || ''), wamid: String(f[9] || ''), nota: String(f[10] || '') };
   });
 }
 

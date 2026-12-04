@@ -61,7 +61,7 @@ n = e.estado.enviados.length;
 postear(e, texto(e, CLIENTE, 'Carolina', '¿Cuánto vale un motor corredizo?'));
 const r2 = (e.estado.enviados[n] || {}).texto || '';
 chequear('2 motor corredizo', 'responde', e.estado.enviados.length === n + 1, r2);
-chequear('2 motor corredizo', 'da un precio de la ficha', REAL ? true : /1\.459\.900/.test(r2), r2);
+chequear('2 motor corredizo', 'da un precio de la ficha', REAL ? true : /1\.199\.900/.test(r2), r2);
 chequearEnviados('2 motor corredizo', e, n);
 
 // 3. ¿Cuánto cobra por instalar? → nunca da precio, pasa a Arlen.
@@ -151,7 +151,7 @@ e = nuevoEntorno(); hora(e, 2026, 10, 22, 9);
 postear(e, texto(e, CLIENTE, 'Pedro', 'Hola'));
 const ll = e.estado.llamadasClaude[0] || { headers: {}, body: {} };
 chequear('12 llamada a Claude', 'cabeceras x-api-key y anthropic-version', ll.headers['x-api-key'] && ll.headers['anthropic-version'] === '2023-06-01');
-chequear('12 llamada a Claude', 'modelo por defecto claude-sonnet-5-5', ll.body.model === 'claude-sonnet-5-5', ll.body.model);
+chequear('12 llamada a Claude', 'modelo por defecto claude-haiku-5-5', ll.body.model === 'claude-haiku-5-5', ll.body.model);
 chequear('12 llamada a Claude', 'sin temperature ni budget_tokens', !('temperature' in ll.body) && !('thinking' in ll.body));
 
 // ---------- Informe ----------

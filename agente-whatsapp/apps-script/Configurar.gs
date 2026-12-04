@@ -154,3 +154,20 @@ function usarSonnet() {
   PropertiesService.getScriptProperties().setProperty('CLAUDE_MODELO', 'claude-sonnet-5-5');
   console.log('Modelo: claude-sonnet-5-5.');
 }
+
+/**
+ * Vuelve a encender el robot en un chat que quedó en pausa porque el cliente pidió una persona
+ * (Arlen, 4-dic-2026). Antes de correrla: en Propiedades del script ponga REACTIVAR_NUMERO con el
+ * número del cliente, solo dígitos y con 57 (ej. 573001112233). También sirve escribir #robot en
+ * ese chat desde el celular, si el número está en el celular.
+ */
+function reactivarChat() {
+  var props = PropertiesService.getScriptProperties();
+  var numero = String(props.getProperty('REACTIVAR_NUMERO') || '').replace(/\D/g, '');
+  if (!numero) { console.log('Falta la propiedad REACTIVAR_NUMERO (ej. 573001112233).'); return; }
+  var config = leerConfig_();
+  guardarFila_(hojaConversaciones_(config), NEGOCIOS.automatismos, numero, '', 'sistema', 'pausa',
+    'Chat reactivado por Arlen.', '', 'reactivado', Date.now());
+  props.deleteProperty('REACTIVAR_NUMERO');
+  console.log('Listo: el robot vuelve a contestar en el chat +' + numero + '.');
+}
