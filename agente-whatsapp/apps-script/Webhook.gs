@@ -167,6 +167,7 @@ function entregar_(config, negocio, ev, texto, nota, hoja, ahoraMs) {
     enviarCorreo_(config, '[Borrador] ' + negocio.nombre + ' → ' + (ev.nombre || ev.cliente),
       'Mensaje del cliente:\n' + (ev.texto || '(' + ev.msgTipo + ')') +
       '\n\nRespuesta que se enviaría:\n' + texto + '\n\nResponder: https://wa.me/' + ev.cliente);
+    avisarWhatsAppArlen_(config, negocio, ev, textoAvisoWhatsApp_('borrador', negocio, ev, nota, texto), null);
     guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'borrador', texto, '', nota, ahoraMs);
     return;
   }
@@ -267,6 +268,37 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
   ].join('\n');
   var prioridad = lead.urgencia === 'ALTA' ? '[PRIORIDAD ALTA] ' : '';
   enviarCorreo_(config, (urgente ? '[URGENTE] ' : '') + prioridad + 'Pasar a Arlen: ' + (ev.nombre || '+' + ev.cliente) + ' (' + negocio.nombre + ')', cuerpo);
+  avisarWhatsAppArlen_(config, negocio, ev, (urgente ? '[URGENTE] ' : '') + prioridad +
+    textoAvisoWhatsApp_('pasar', negocio, ev, motivo, respuesta), /persona/.test(motivo) ? plantillaPersona_(ev) : null);
+}
+
+/**
+ * Aviso a Arlen por WhatsApp desde el número del robot (Arlen, 4-dic-2026). Primero texto libre (Meta lo deja si
+ * Arlen le escribió a ese número en las últimas 24 h); si no sale y la plantilla está aprobada
+ * (PLANTILLA_PERSONA_APROBADA=SI), manda la plantilla. Si nada sale, queda el correo y una nota en el Registro.
+ */
+function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
+  if (!config.whatsappArlen || !ev.phoneNumberId) return false;
+  var token = metaToken_(negocio.clave);
+  if (!token) return false;
+  var url = 'https://graph.facebook.com/' + config.metaVersion + '/' + ev.phoneNumberId + '/messages';
+  var intentos = [{ type: 'text', text: { preview_url: false, body: texto } }];
+  if (plantilla && config.plantillaPersona) intentos.push({ type: 'template', template: plantilla });
+  for (var i = 0; i < intentos.length; i++) {
+    var cuerpo = { messaging_product: 'whatsapp', recipient_type: 'individual', to: config.whatsappArlen };
+    for (var k in intentos[i]) cuerpo[k] = intentos[i][k];
+    try {
+      var r = UrlFetchApp.fetch(url, {
+        method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token },
+        payload: JSON.stringify(cuerpo), muteHttpExceptions: true
+      });
+      if (r.getResponseCode() === 200) return true;
+      registrar_('aviso', 'whatsapp_arlen_' + intentos[i].type + '_' + r.getResponseCode(), r.getContentText().slice(0, 300));
+    } catch (err) {
+      registrar_('aviso', 'whatsapp_arlen_red', String(err));
+    }
+  }
+  return false;
 }
 
 /** Cuenta una respuesta con Claude contra los topes del día (se guarda en CUPO_CLAUDE). */

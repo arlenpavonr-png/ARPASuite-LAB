@@ -449,3 +449,21 @@ test('integración (d)(e): anota en el Tablero, y si pide una persona el robot s
   sim.postear(ent, sim.texto(ent, cli, 'Marta', 'Otra pregunta'));
   assert.equal(ent.estado.enviados.length, enviadosAntes + 1, 'reactivado');
 });
+
+test('avisos a Arlen por WhatsApp (4-dic-2026): borrador, pasar y plantilla', () => {
+  const ev = { cliente: '573001112233', nombre: 'Carolina', texto: 'Quiero hablar\ncon una persona', msgTipo: 'text' };
+  const b = gs.textoAvisoWhatsApp_('borrador', NEG, ev, '', 'Con gusto le ayudo.');
+  assert.match(b, /^\[Borrador\]/);
+  assert.match(b, /Con gusto le ayudo\./);
+  assert.match(b, /wa\.me\/573001112233/);
+  const p = gs.textoAvisoWhatsApp_('pasar', NEG, ev, 'handoff_persona', '');
+  assert.match(p, /^Pasar a Arlen/);
+  assert.match(p, /handoff_persona/);
+  const t = gs.plantillaPersona_(ev);
+  assert.equal(t.name, 'cliente_pide_persona');
+  assert.equal(t.language.code, 'es_CO');
+  const datos = t.components[0].parameters.map(x => x.text);
+  assert.equal(JSON.stringify(datos), JSON.stringify(['Carolina', '+573001112233', 'Quiero hablar con una persona', '573001112233']));
+  for (const d of datos) assert.doesNotMatch(d, /[\r\n\t]/);
+  assert.equal(gs.textoCorto_('x'.repeat(500), 200, true).length, 200);
+});

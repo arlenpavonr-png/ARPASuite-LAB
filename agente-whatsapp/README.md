@@ -72,6 +72,8 @@ instante, revisa la firma y le pasa el mensaje a Apps Script.
    | `META_TOKEN` | el token permanente de Meta |
    | `PHONE_ID_AUTOMATISMOS` | el "Identificador del número de teléfono" del 300 568 3914 (en Meta → WhatsApp → Configuración de la API) |
    | `CORREO_ARLEN` | el correo donde quiere los avisos |
+   | `WHATSAPP_ARLEN` | su WhatsApp personal con el 57 (ej. `573003208557`): los avisos y borradores le llegan también por WhatsApp desde el número del robot |
+   | `PLANTILLA_PERSONA_APROBADA` | `SI` cuando Meta apruebe `cliente_pide_persona` (si usted no le ha escrito al robot en 24 h, el aviso sale con la plantilla) |
 
 5. Arriba elija la función **`configurar`** y dele **Ejecutar**. Acepte los permisos (es su propia cuenta).
    Esto crea la hoja "ARPA - Contestador WhatsApp (conversaciones)" y agrega solas: `VERIFY_TOKEN`, `RELAY_TOKEN`,

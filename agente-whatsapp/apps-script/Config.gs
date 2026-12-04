@@ -22,6 +22,10 @@
  *   PHONE_ID_ARPASUITE      phone_number_id de Meta del 301 609 2542 (cuando se active).
  *   LINK_PRUEBA_ARPASUITE   Link de la prueba gratis de la app (el ?start=1 de producción). Sin él, se manda la página principal.
  *   CORREO_ARLEN            Correo donde llegan los avisos de "pasar a Arlen".
+ *   WHATSAPP_ARLEN          WhatsApp personal de Arlen con el 57 (ej. 573003208557). Los avisos y borradores le
+ *                           llegan también por WhatsApp desde el número del robot (Arlen, 4-dic-2026). Sin él, solo correo.
+ *   PLANTILLA_PERSONA_APROBADA SI cuando Meta apruebe la plantilla cliente_pide_persona: si el texto libre no sale
+ *                           (Arlen no le ha escrito al número del robot en 24 h), se manda la plantilla.
  *   SILENCIO_HORAS          Opcional. Horas que se calla en un chat después de que Arlen escribe. Por defecto 12.
  *   NUMEROS_EXCLUIDOS       Opcional. Números que nunca se responden, separados por coma (573001112233,...).
  *   FESTIVOS_EXTRA          Opcional. Fechas AAAA-MM-DD sin atención, separadas por coma.
@@ -76,6 +80,8 @@ function leerConfig_() {
     relayToken: prop_('RELAY_TOKEN'),
     permitirSinRelay: propSi_('PERMITIR_SIN_RELAY'),
     correoArlen: prop_('CORREO_ARLEN'),
+    whatsappArlen: soloDigitos_(prop_('WHATSAPP_ARLEN')),
+    plantillaPersona: propSi_('PLANTILLA_PERSONA_APROBADA'),
     silencioHoras: propNumero_('SILENCIO_HORAS', CONTESTADOR_DEFAULTS.SILENCIO_HORAS),
     excluidos: listaNumeros_(prop_('NUMEROS_EXCLUIDOS')),
     festivosExtra: prop_('FESTIVOS_EXTRA').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
