@@ -76,7 +76,7 @@ test('silencio tras el eco de Arlen (12 h por defecto)', () => {
 
 test('cuándo responde Arlen', () => {
   const h = NEG.horario;
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 10), h, []).cuando, 'hoy mismo');          // miércoles
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 10), h, []).cuando, 'lo antes posible');          // miércoles
   assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 16, 30), h, []).cuando, 'mañana a primera hora');
   assert.equal(gs.cuandoResponde_(COL(2026, 10, 24, 22), h, []).cuando, 'el lunes a primera hora'); // sábado
   assert.equal(gs.cuandoResponde_(COL(2026, 10, 23, 18), h, []).cuando, 'el lunes a primera hora'); // viernes
@@ -385,7 +385,7 @@ test('(a)(b)(c) el cerebro no menciona IVA incluido y dice que no cotiza a medid
   assert.doesNotMatch(c, /IVA incluido/);
   assert.doesNotMatch(c, /tarjeta de crédito/);
   assert.match(c, /NUNCA mencione el IVA/);
-  assert.match(c, /Arlen le confirma el valor final/);
+  assert.match(c, /Eso se lo confirma Arlen directamente./);
   assert.match(c, /No cotiza puertas a medida/);
   assert.match(c, /Raptor 1200 desde \$1\.399\.900/);
 });
@@ -458,7 +458,7 @@ test('avisos a Arlen por WhatsApp (4-dic-2026): borrador, pasar y plantilla', ()
   assert.match(b, /wa\.me\/573001112233/);
   const p = gs.textoAvisoWhatsApp_('pasar', NEG, ev, 'handoff_persona', '');
   assert.match(p, /^Pasar a Arlen/);
-  assert.match(p, /handoff_persona/);
+  assert.match(p, /Motivo: pidió hablar con una persona/);
   const t = gs.plantillaPersona_(ev);
   assert.equal(t.name, 'cliente_pide_persona');
   assert.equal(t.language.code, 'es_CO');
@@ -484,4 +484,91 @@ test('estados "failed" de Meta: se leen con su motivo (4-dic-2026)', () => {
   assert.match(f[0].motivo, /131047 Re-engagement message — Fuera de 24 h/);
   assert.equal(gs.parsearWebhook_(payload).length, 0);
   assert.equal(gs.estadosFallidos_({}).length, 0);
+});
+
+/* ---------- Revisión del Gerente General a las 5 pruebas de Arlen (4-dic-2026) ---------- */
+
+test('(1) sigue el tipo de puerta del ÚLTIMO mensaje', () => {
+  assert.equal(gs.tipoPuertaEn_('No, ahora es una corrediza'), 'corrediza');
+  assert.equal(gs.tipoPuertaEn_('Tengo un techo corredizo'), 'techo corredizo');
+  assert.equal(gs.tipoPuertaEn_('Es batiente de 2 hojas'), 'batiente');
+  assert.equal(gs.tipoPuertaEn_('Hola, buenas'), '');
+  const sis = gs.construirSistema_(NEG, { fecha: 'x', enHorario: true, cuando: 'lo antes posible', tipoPuerta: 'corrediza' });
+  assert.match(sis[1].text, /ÚLTIMO mensaje el cliente habla de: corrediza/);
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /siga el tipo de su ÚLTIMO mensaje/);
+});
+
+test('(1) en borrador, lo que el robot habría respondido cuenta como respuesta, y el reinicio borra lo viejo', () => {
+  const msgs = gs.construirMensajes_([
+    { rol: 'cliente', tipo: 'text', texto: 'Prueba vieja de garaje' },
+    { rol: 'sistema', tipo: 'borrador', texto: 'Respuesta vieja Shark 1000', nota: 'normal' },
+    { rol: 'sistema', tipo: 'reinicio', texto: 'Historial reiniciado', nota: 'reinicio' },
+    { rol: 'cliente', tipo: 'text', texto: 'Hola, tengo una puerta de garaje' },
+    { rol: 'sistema', tipo: 'borrador', texto: 'Para garaje tenemos el Shark 1000.', nota: 'normal' },
+    { rol: 'sistema', tipo: 'pausa', texto: 'no va', nota: 'pausa_persona' },
+    { rol: 'cliente', tipo: 'text', texto: 'Mejor una corrediza' }
+  ], 20);
+  assert.deepEqual(JSON.parse(JSON.stringify(msgs)), [
+    { role: 'user', content: 'Hola, tengo una puerta de garaje' },
+    { role: 'assistant', content: 'Para garaje tenemos el Shark 1000.' },
+    { role: 'user', content: 'Mejor una corrediza' }
+  ]);
+  const pausa = { rol: 'sistema', tipo: 'pausa', nota: 'pausa_persona', texto: '' };
+  assert.equal(gs.chatEnPausa_([pausa, { rol: 'sistema', nota: 'reinicio' }]), false);
+  assert.equal(gs.historialDesdeReinicio_([{ rol: 'cliente' }]).length, 1);
+});
+
+test('(1) integración en borrador: los mensajes no se juntan y el contexto trae la puerta nueva', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }), { MODO_BORRADOR: 'SI' });
+  const cli = '573003208557';
+  sim.postear(ent, sim.texto(ent, cli, 'Arlen', 'Hola, tengo una puerta de garaje'));
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'Arlen', 'No, mejor es una corrediza'));
+  const ultima = ent.estado.llamadasClaude[ent.estado.llamadasClaude.length - 1].body;
+  assert.deepEqual(ultima.messages.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.match(ultima.system[1].text, /habla de: corrediza/);
+  assert.equal(ent.estado.enviados.filter((e) => e.to === cli).length, 0, 'en borrador no se le escribe al cliente');
+});
+
+test('(2) nunca promete "hoy mismo"', () => {
+  const h = NEG.horario;
+  for (let hora = 0; hora < 24; hora += 1) {
+    assert.notEqual(gs.cuandoResponde_(COL(2026, 10, 21, hora), h, []).cuando, 'hoy mismo');
+  }
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /Nunca prometa que Arlen responde "hoy mismo"/);
+});
+
+test('(3)(4) persona e IVA/crédito: respuesta fija, sin Claude', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }));
+  const cli = '573001231234';
+  sim.postear(ent, sim.texto(ent, cli, 'Pedro', '¿El precio incluye IVA?'));
+  assert.equal(ent.estado.llamadasClaude.length, 0);
+  assert.equal(ent.estado.enviados[0].texto, 'Eso se lo confirma Arlen directamente.');
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'Pedro', '¿Lo puedo pagar a crédito?'));
+  assert.equal(ent.estado.enviados[1].texto, 'Eso se lo confirma Arlen directamente.');
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'Pedro', 'Quiero hablar con una persona'));
+  assert.equal(ent.estado.llamadasClaude.length, 0);
+  assert.equal(ent.estado.enviados[2].texto, 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.');
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'Pedro', '¿Hola?'));
+  assert.equal(ent.estado.enviados.length, 3, 'después de pedir una persona se calla en ese chat');
+  assert.ok(ent.estado.correos.some((c) => /Motivo: pidió hablar con una persona/.test(c.body)));
+  assert.doesNotMatch(gs.CEREBRO_AUTOMATISMOS, /Arlen le confirma el valor final/);
+});
+
+test('(5) el motivo del aviso sale en español claro', () => {
+  assert.deepEqual([...gs.palabrasProhibidasEn_('Eso no incluye IVA', NEG.palabrasProhibidas)], ['prohibida_iva']);
+  assert.equal(gs.motivoLegible_('normal,prohibida_iva'), 'la respuesta mencionaba IVA, crédito o financiación (no se envió)');
+  assert.equal(gs.motivoLegible_('handoff_iva_credito,respuesta_fija'), 'preguntó por IVA o crédito');
+  assert.equal(gs.motivoLegible_('media_image'), 'mandó una foto');
+  assert.equal(gs.motivoLegible_(''), 'el robot le pasa el caso');
+  const ev = { cliente: '573001112233', nombre: 'Ana', texto: '¿Incluye IVA?', msgTipo: 'text' };
+  const p = gs.textoAvisoWhatsApp_('pasar', NEG, ev, 'normal,prohibida_iva', '');
+  assert.match(p, /Motivo: la respuesta mencionaba IVA/);
+  assert.doesNotMatch(p, /prohibida|normal/);
+  assert.ok(!p.includes(String.fromCharCode(92)), 'sin barras invertidas');
 });
