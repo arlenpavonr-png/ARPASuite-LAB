@@ -9,7 +9,9 @@
  *   ASISTENTE_ACTIVO        SI / NO. Interruptor general. Si no dice SI, no responde a nadie.
  *   MODO_BORRADOR           SI / NO. Con SI no envía nada al cliente: le manda a Arlen el borrador por correo.
  *   CLAUDE_API_KEY          Clave de la API de Claude (Anthropic).
- *   CLAUDE_MODELO           Opcional. Por defecto claude-sonnet-5-5.
+ *   CLAUDE_MODELO           Opcional. Por defecto claude-haiku-5-5 (Arlen, 4-dic-2026: más barato).
+ *   TABLERO_SHEET_ID        Opcional. Id del Google Sheets "Tablero de ventas – Automatismos ARPA": cada cliente
+ *                           nuevo se anota en la pestaña Contactos con origen "WhatsApp robot". Sin ella, no se anota.
  *   META_TOKEN              Token permanente de Meta (usuario del sistema) para la Cloud API.
  *   META_TOKEN_<NEGOCIO>    Opcional. Token distinto para un negocio (p. ej. META_TOKEN_ARPASUITE).
  *   META_API_VERSION        Opcional. Por defecto v24.0.
@@ -32,7 +34,7 @@
  */
 
 var CONTESTADOR_DEFAULTS = {
-  CLAUDE_MODELO: 'claude-sonnet-5-5',
+  CLAUDE_MODELO: 'claude-haiku-5-5',
   CLAUDE_MAX_TOKENS: 4000,
   CLAUDE_EFFORT: 'low',
   META_API_VERSION: 'v24.0',
@@ -82,6 +84,7 @@ function leerConfig_() {
       arpasuite: prop_('PHONE_ID_ARPASUITE')
     },
     sheetId: prop_('SHEET_ID_CONTESTADOR'),
+    tableroSheetId: prop_('TABLERO_SHEET_ID'),
     limites: {
       dia: propNumero_('MAX_RESPUESTAS_DIA', CONTESTADOR_DEFAULTS.MAX_RESPUESTAS_DIA),
       chat: propNumero_('MAX_RESPUESTAS_CHAT_DIA', CONTESTADOR_DEFAULTS.MAX_RESPUESTAS_CHAT_DIA)

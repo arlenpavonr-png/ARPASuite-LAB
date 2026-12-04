@@ -191,6 +191,14 @@ function decidirHandoff_(texto, ctx) {
     ['molesto', function () {
       return /(molest|pesimo|terrible|estafa|ladron|nadie (me )?responde|no responden|no contestan|queja|reclamo|demanda|mal servicio|no me (vuelvan a )?escrib|groser|incumpl|enojad|furios|indignad|que falta de)/.test(t);
     }],
+    // Puertas a medida o fabricación: eso lo cotiza Arlen (4-dic-2026).
+    ['a_medida', function () {
+      return /(a la medida|a medida|fabricar|fabrican|fabricacion|hacen (la |una )?puerta|hacer (la |una )?puerta|puerta nueva)/.test(t);
+    }],
+    // IVA, factura, crédito o financiación: el robot no habla de eso; Arlen confirma el valor final.
+    ['iva_credito', function () {
+      return /(\biva\b|\baddi\b|credito|financ|\bcuotas?\b|a plazos)/.test(t);
+    }],
     ['medidas_con_fotos', function () {
       return !!ctx.tieneFotos && /\d+([.,]\d+)?\s*(x|por)\s*\d+|\d+([.,]\d+)?\s*(m|mt|mts|metros|cm)\b/.test(t);
     }]
@@ -291,6 +299,47 @@ function limpiarRespuesta_(texto) {
     .trim();
   if (t.length > 900) t = t.slice(0, 900).replace(/\s+\S*$/, '') + '…';
   return t;
+}
+
+/**
+ * ¿El chat está en pausa porque el cliente pidió una persona? (Arlen, 4-dic-2026)
+ * La pausa la marca una fila del sistema con nota "pausa_persona". Se quita cuando Arlen escribe
+ * CLAVE_REACTIVAR (#robot) en ese chat desde su celular, o con reactivarChat() en Apps Script
+ * (fila del sistema con nota "reactivado"). Lo más reciente manda.
+ */
+function chatEnPausa_(historial) {
+  for (var i = historial.length - 1; i >= 0; i -= 1) {
+    var f = historial[i];
+    var nota = String(f.nota || '');
+    if (f.rol === 'sistema' && /(^|,)reactivado(,|$)/.test(nota)) return false;
+    if (f.rol === 'arlen' && normalizar_(f.texto).indexOf(CLAVE_REACTIVAR) !== -1) return false;
+    if (f.rol === 'sistema' && /(^|,)pausa_persona(,|$)/.test(nota)) return true;
+  }
+  return false;
+}
+
+/** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)? Devuelve la lista de las que aparecen. */
+function palabrasProhibidasEn_(texto, lista) {
+  var t = String(texto || '');
+  return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) { return 'prohibida_' + re.source.replace(/\b|\W/g, ''); });
+}
+
+/**
+ * Fila para la pestaña "Contactos" del Tablero de ventas (Arlen, 4-dic-2026). Mismo orden de columnas:
+ * Fecha, Nombre, Ciudad / municipio, Origen, Tipo de puerta, Estado, Valor venta ($), Marca, Motivo si se perdió, Notas.
+ * fecha: texto dd/mm/aaaa ya formateado en hora de Colombia.
+ */
+function filaTablero_(ev, fecha, origen) {
+  var lead = resumenLead_([ev.texto || '']);
+  var ciudad = lead.ciudad === 'sin dato' ? '' : lead.ciudad.replace(/ \(.*\)$/, '');
+  var t = normalizar_(ev.texto || '');
+  var tipo = '';
+  if (/corrediz/.test(t)) tipo = 'Corrediza';
+  else if (/batient|abatibl|dos hojas|2 hojas/.test(t)) tipo = 'Batiente';
+  else if (/garaje|garage|levadiz|seccional/.test(t)) tipo = 'Garaje';
+  var primero = String(ev.texto || '(' + (ev.msgTipo || 'mensaje') + ')').replace(/\s+/g, ' ').slice(0, 200);
+  return [fecha, ev.nombre || 'Sin nombre', ciudad, origen || 'WhatsApp robot', tipo, 'Nuevo', '', '', '',
+    'Tel. +' + ev.cliente + '. Primer mensaje: "' + primero + '" (lo anotó el robot)'];
 }
 
 /** ¿Arlen escribió en este chat hace menos de `horas`? Entonces el asistente se calla. */
@@ -403,6 +452,9 @@ function planificar_(ev, ctx) {
   if (enSilencio_(ctx.historial, ctx.ahoraMs, ctx.config.silencioHoras)) {
     return { accion: 'registrar', motivo: 'arlen_en_el_chat' };
   }
+  if (ctx.negocio.pausaPersona && chatEnPausa_(ctx.historial)) {
+    return { accion: 'registrar', motivo: 'pausa_persona' };
+  }
   if (ev.timestampMs && ctx.ahoraMs - ev.timestampMs > CONTESTADOR_DEFAULTS.MAX_ANTIGUEDAD_MIN * 60000) {
     return { accion: 'registrar', motivo: 'mensaje_viejo' };
   }
@@ -474,6 +526,8 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   var limpio = limpiarRespuesta_(textoClaude);
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
+  var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);
+  if (prohibidas.length) filtro = { ok: false, motivos: filtro.motivos.concat(prohibidas) };
   if (!limpio || !filtro.ok) {
     var respaldo = negocio.mensajeHandoff ? negocio.mensajeHandoff(cuando) : mensajeHandoffFijo_(cuando);
     return { enviar: respaldo, handoff: true, bloqueada: !!limpio, motivos: filtro.motivos.length ? filtro.motivos : ['respuesta_vacia'] };

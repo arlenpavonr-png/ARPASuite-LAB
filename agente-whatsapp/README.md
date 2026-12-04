@@ -8,7 +8,8 @@ Nada de esto le escribe a ningún cliente hasta que usted haga los pasos de abaj
 Un asistente que responde solo, las 24 horas, el WhatsApp de Automatismos (300 568 3914):
 
 - Contesta de **usted**, en mensajes cortos, con lo que dice la ficha (qué hacemos, zonas, visita de $80.000,
-  garantía, pagos, preguntas frecuentes y los precios "desde" de la web, con la instalación aparte; el IVA, ya incluido, solo se menciona si el cliente pregunta).
+  garantía, pagos, preguntas frecuentes y los precios "desde" publicados en la web, con la instalación aparte). Nunca menciona el IVA, Addi ni crédito:
+  si el cliente pregunta, dice que Arlen le confirma el valor final y le pasa el caso.
 - **Nunca da precios de instalación ni de mano de obra.** Si la respuesta trae un valor en pesos que no está en la
   ficha, no se envía: se manda un mensaje de "le paso su caso a Arlen".
 - **Le pasa el caso a usted** (y le manda un correo con nombre, número, resumen y el link para responder) cuando el
@@ -18,6 +19,13 @@ Un asistente que responde solo, las 24 horas, el WhatsApp de Automatismos (300 5
 - **Fotos, audios, ubicaciones:** acusa recibo ("Recibimos su foto, gracias...") y le avisa a usted. No las interpreta.
 - **No lo pisa a usted:** si usted escribe en un chat desde su celular, el asistente se calla en **ese** chat por
   12 horas. Los demás chats siguen atendidos.
+- **Si el cliente pide una persona:** le avisa a usted y se calla en **ese** chat hasta que usted lo reactive
+  (escribiendo `#robot` en ese chat, o en Apps Script con la propiedad `REACTIVAR_NUMERO` y la función `reactivarChat`).
+- **Tablero de ventas:** si existe la propiedad `TABLERO_SHEET_ID`, anota cada cliente nuevo en la pestaña
+  Contactos con origen "WhatsApp robot" y estado "Nuevo".
+- **No cotiza puertas a medida ni instalación:** pide fotos y medidas y le pasa el caso a usted.
+- **Modelo:** Claude Haiku 5.5 por defecto (más barato). Si la propiedad `CLAUDE_MODELO` ya existe en el proyecto,
+  manda la propiedad: hay que borrarla o correr `usarHaiku`.
 - Guarda todas las conversaciones en una hoja de Google **propia** (no toca las hojas de ARPA Suite).
 
 ## Cómo funciona (en palabras simples)

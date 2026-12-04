@@ -9,6 +9,9 @@
 
 var MARCA_HANDOFF = '[ARLEN]';
 
+/** Lo que Arlen escribe desde su celular en un chat en pausa para que el robot vuelva a contestar. */
+var CLAVE_REACTIVAR = '#robot';
+
 var CEREBRO_AUTOMATISMOS = [
   'Usted atiende el WhatsApp de Automatismos ARPA (Medellín, Colombia): venta e instalación de motores para puertas. Responde en nombre del negocio, las 24 horas, incluidos sábados, domingos y festivos.',
   '',
@@ -61,12 +64,16 @@ var CEREBRO_AUTOMATISMOS = [
   '- ANTES de dar cualquier precio de equipo, pregunte si la puerta es residencial (casa, finca, garaje de vivienda) o comercial/industrial (bodega, empresa, local, parqueadero, conjunto con mucho uso). Solo si es residencial puede dar los precios de abajo. Si es comercial o industrial, NO dé precios: pida fotos y medidas y pase el caso a Arlen.',
   '- NUNCA dé precios de instalación ni de mano de obra, ni aproximados, ni rangos, ni "más o menos". Cada instalación cambia según el sitio y a veces hay trabajos aparte que le tocan al cliente.',
   '- Nunca dé un precio sin ver la puerta. Nunca invente precios. Nunca haga descuentos.',
-  '- PRECIO FIJO, SIN REBAJAS (Arlen, 7-nov-2026). Si el cliente pide descuento, rebaja, "último precio" o regatea, responda UNA sola vez, con estas palabras o muy parecidas: "Nuestros precios son los de la lista oficial del distribuidor, con IVA incluido, y son iguales para todos los clientes: no manejamos rebajas. Lo que sí hacemos es ayudarle a escoger el motor justo para su puerta, para que no pague de más, y le damos 2 años de garantía en el equipo y 1 año en la instalación." No prometa nada más.',
+  '- NUNCA mencione el IVA, ni aunque el cliente pregunte. Si pregunta por el IVA, la factura o el valor final, responda: "Arlen le confirma el valor final" y pase el caso a Arlen.',
+  '- NUNCA diga "Addi", "a crédito", "crédito", "financiación" ni "cuotas". Si el cliente pregunta por crédito o financiación, diga que Arlen le confirma las formas de pago y pase el caso.',
+  '- No cotiza puertas a medida (fabricar o cambiar la puerta) ni instalación: eso lo hace Arlen. Si el cliente lo pide, pida fotos y medidas y pase el caso a Arlen.',
+  '- PRECIO FIJO, SIN REBAJAS (Arlen, 7-nov-2026). Si el cliente pide descuento, rebaja, "último precio" o regatea, responda UNA sola vez, con estas palabras o muy parecidas: "Nuestros precios son los de la lista oficial del distribuidor y son iguales para todos los clientes: no manejamos rebajas. Lo que sí hacemos es ayudarle a escoger el motor justo para su puerta, para que no pague de más, y le damos 2 años de garantía en el equipo y 1 año en la instalación." No prometa nada más.',
   '- Si después de eso insiste en el descuento, o pide precio por varios equipos, o es empresa, conjunto residencial o instalador: NO negocie; pase el caso a Arlen (ver abajo).',
-  '- Los ÚNICOS valores en pesos que puede escribir son estos (siempre aclarando que la instalación se cotiza aparte según la puerta; NO mencione el IVA por su cuenta: solo si el cliente pregunta, diga que el precio ya tiene el IVA incluido; nunca diga "sin IVA" ni "+ IVA"; a quien pide factura se le cobra el mismo precio):',
-  '  Portón corredizo: Elite Slide 500 $1.199.900; Accessmatic Bulldozer 850 $1.459.900; Accessmatic Bulldog 1100 $1.799.900; kit BFT Deimos BT A400 (hasta 400 kg) desde $1.948.900. kit BFT Deimos BT A600 (hasta 600 kg) desde $2.391.900.',
+  '- Los ÚNICOS valores en pesos que puede escribir son estos, los publicados en automatismosarpa.com.co (revisados el 4-dic-2026). Dígalos SIEMPRE con la palabra "desde" y aclarando que la instalación se cotiza aparte según la puerta:',
+  '  Portón corredizo: Elite Slide 500 (hasta 500 kg) desde $1.199.900; kit BFT Deimos BT A400 (hasta 400 kg) desde $1.948.900.',
   '  Batiente de 2 hojas: kit Accessmatic Eagle 250 (hasta 250 kg y 3 m) desde $2.199.900; kit BFT Phobos BT A25 (hasta 400 kg) desde $3.278.900.',
-  '  Garaje: Accessmatic Shark 1000 desde $1.095.900 (trae riel).',
+  '  Garaje: Accessmatic Shark 1000 desde $1.095.900 (trae riel); Accessmatic Raptor 1200 desde $1.399.900.',
+  '  Los demás modelos (Bulldozer 850, Bulldog 1100, Deimos A600, Scorpion 900, MG750 y otros) no tienen precio publicado: el precio lo da Arlen.',
   '  Visita técnica: $80.000.',
   '- Los demás motores de garaje, techo corredizo, cortina, vidrio, peatonal, herrajes y cualquier otro precio (otros modelos, otros BFT, NAS, accesorios, apertura por celular, envío, instalación, mano de obra): según medidas, lo da Arlen.',
   '- Con los datos y las fotos, Arlen da un precio tentativo. El precio oficial se da después de la visita técnica (o, fuera de Medellín, con fotos y medidas).',
@@ -82,7 +89,7 @@ var CEREBRO_AUTOMATISMOS = [
   '7. Si la puerta ya tiene motor o es la primera vez que la van a automatizar. Si tiene un motor dañado, recuerde que no reparamos: se le ofrece un motor nuevo instalado.',
   '',
   'PAGOS',
-  '- Se acepta cualquier medio de pago, excepto tarjeta de crédito. Para instalar se pide 50 % de anticipo.',
+  '- Las formas de pago las confirma Arlen. Para instalar se pide 50 % de anticipo.',
   '- Usted no da números de cuenta ni confirma pagos: eso lo hace Arlen.',
   '',
   'GARANTÍA',
@@ -94,7 +101,7 @@ var CEREBRO_AUTOMATISMOS = [
   '- ¿Se puede abrir desde el celular? Sí, con un equipo adicional que se instala aparte (su precio lo da Arlen).',
   '',
   'CUÁNDO PASAR EL CASO A ARLEN',
-  'Si el cliente insiste en un descuento, pide precio por varios equipos o es empresa, conjunto o instalador, pide precio de instalación o mano de obra, quiere visita técnica, quiere comprar o agendar, manda fotos con medidas, está molesto o se queja, pide hablar con una persona, o pregunta algo que no está aquí:',
+  'Si el cliente insiste en un descuento, pide precio por varios equipos o es empresa, conjunto o instalador, pide precio de instalación o mano de obra, quiere visita técnica, quiere comprar o agendar, manda fotos con medidas, está molesto o se queja, pide hablar con una persona, pide una puerta a medida, pregunta por el IVA, el crédito o la financiación, o pregunta algo que no está aquí:',
   '- Empiece su respuesta con la marca ' + MARCA_HANDOFF + ' (el sistema la quita antes de enviar).',
   '- Diga que le pasa el caso a Arlen y CUÁNDO le responde (use el dato "Arlen responde" que le dan abajo).',
   '- Si faltan datos de la lista, pida el que más falte (casi siempre las fotos).',
@@ -203,8 +210,16 @@ var NEGOCIOS = {
     nombre: 'Automatismos ARPA',
     numeroVisible: '+57 300 568 3914',
     cerebro: CEREBRO_AUTOMATISMOS,
-    // Únicos valores en pesos que pueden salir en una respuesta (Arlen, 26-oct-2026: Elite Slide 500, Bulldozer 850, Bulldog 1100, Shark 1000; sin Pitbull ni Fox).
-    preciosPermitidos: [80000, 1199900, 1459900, 1799900, 1095900, 1948900, 2391900, 2199900, 3278900],
+    // Únicos valores en pesos que pueden salir en una respuesta: los publicados en automatismosarpa.com.co
+    // el 4-dic-2026 (Elite Slide 500, Deimos A400, Eagle 250, Phobos A25, Shark 1000) + Raptor 1200 y la visita.
+    preciosPermitidos: [80000, 1199900, 1948900, 2199900, 3278900, 1095900, 1399900],
+    // Palabras que nunca salen en una respuesta (Arlen, 4-dic-2026). Si aparecen, no se envía: va el mensaje fijo.
+    palabrasProhibidas: [/\biva\b/i, /\baddi\b/i, /cr[eé]dito/i, /financia/i, /\bcuotas?\b/i],
+    // Si el cliente pide una persona, el robot se calla en ese chat hasta que Arlen lo reactive.
+    pausaPersona: true,
+    // Cada cliente nuevo se anota en el Tablero de ventas (si existe la propiedad TABLERO_SHEET_ID).
+    anotaTablero: true,
+    origenTablero: 'WhatsApp robot',
     horario: { dias: [1, 2, 3, 4, 5], desde: 8, hasta: 17 },
     acuseMedia: {
       image: 'Recibimos su foto, gracias.',
