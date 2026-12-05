@@ -385,7 +385,7 @@ test('(a)(b)(c) el cerebro no menciona IVA incluido y dice que no cotiza a medid
   assert.doesNotMatch(c, /IVA incluido/);
   assert.doesNotMatch(c, /tarjeta de crédito/);
   assert.match(c, /NUNCA mencione el IVA/);
-  assert.match(c, /Eso se lo confirma Arlen directamente./);
+  assert.match(c, /Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible./);
   assert.match(c, /No cotiza puertas a medida/);
   assert.match(c, /Raptor 1200 desde \$1\.399\.900/);
 });
@@ -545,10 +545,10 @@ test('(3)(4) persona e IVA/crédito: respuesta fija, sin Claude', async () => {
   const cli = '573001231234';
   sim.postear(ent, sim.texto(ent, cli, 'Pedro', '¿El precio incluye IVA?'));
   assert.equal(ent.estado.llamadasClaude.length, 0);
-  assert.equal(ent.estado.enviados[0].texto, 'Eso se lo confirma Arlen directamente.');
+  assert.equal(ent.estado.enviados[0].texto, 'Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible.');
   ent.estado.reloj += 60000;
   sim.postear(ent, sim.texto(ent, cli, 'Pedro', '¿Lo puedo pagar a crédito?'));
-  assert.equal(ent.estado.enviados[1].texto, 'Eso se lo confirma Arlen directamente.');
+  assert.equal(ent.estado.enviados[1].texto, 'Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible.');
   ent.estado.reloj += 60000;
   sim.postear(ent, sim.texto(ent, cli, 'Pedro', 'Quiero hablar con una persona'));
   assert.equal(ent.estado.llamadasClaude.length, 0);
@@ -571,4 +571,12 @@ test('(5) el motivo del aviso sale en español claro', () => {
   assert.match(p, /Motivo: la respuesta mencionaba IVA/);
   assert.doesNotMatch(p, /prohibida|normal/);
   assert.ok(!p.includes(String.fromCharCode(92)), 'sin barras invertidas');
+});
+
+test('Arlen siempre se nombra "Arlen", nunca "ella" ni "él"', () => {
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /nunca use "ella" ni "él"/);
+  assert.equal(gs.limpiarRespuesta_('La cotiza ella directamente.'), 'La cotiza Arlen directamente.');
+  assert.equal(gs.limpiarRespuesta_('Eso lo confirma él, y le responde ella hoy.'), 'Eso lo confirma Arlen, y le responde Arlen hoy.');
+  assert.equal(gs.limpiarRespuesta_('Arlen le responde lo antes posible.'), 'Arlen le responde lo antes posible.');
+  assert.equal(gs.limpiarRespuesta_('Ella tiene la puerta abierta.'), 'Ella tiene la puerta abierta.');
 });

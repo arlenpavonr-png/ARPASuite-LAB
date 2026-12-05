@@ -314,6 +314,15 @@ function tieneTuteo_(texto) {
     .test(String(texto || ''));
 }
 
+/**
+ * Arlen siempre se nombra "Arlen", nunca "ella" ni "él" (Gerente General, 4-dic-2026). Red de seguridad si el modelo
+ * se equivoca: "la cotiza ella directamente" → "la cotiza Arlen directamente".
+ */
+function arlenSinPronombre_(texto) {
+  return String(texto || '').replace(/\b(cotiza|confirma|responde|atiende|contesta|llama|escribe|revisa|da|ve|pasa|enviará|envia|manda|define|calcula|indica|recomienda)(n?)\s+(ella|él)(?![a-záéíóúñ])/gi,
+    function (m, verbo, n) { return verbo + n + ' Arlen'; });
+}
+
 /** Quita la marca de handoff y el markdown pesado; deja texto simple de WhatsApp. */
 function limpiarRespuesta_(texto) {
   var t = String(texto || '').split(MARCA_HANDOFF).join('');
@@ -324,6 +333,7 @@ function limpiarRespuesta_(texto) {
     .replace(/`+/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+  t = arlenSinPronombre_(t);
   if (t.length > 900) t = t.slice(0, 900).replace(/\s+\S*$/, '') + '…';
   return t;
 }
