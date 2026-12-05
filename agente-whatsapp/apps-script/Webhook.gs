@@ -91,6 +91,15 @@ function procesarEvento_(ev, config, ahoraMs) {
   }
   if (ev.wamid) cache.put('w_' + ev.wamid, '1', 21600);
 
+  // Arlen escribe "#robot on" desde su número: se quita la pausa de ese chat sin tocar el código (4-dic-2026).
+  var orden = negocio && ev.tipo !== 'eco' ? ordenReactivar_(ev, config.whatsappArlen) : null;
+  if (orden) {
+    guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'cliente', ev.msgTipo, ev.texto, ev.wamid, 'orden_reactivar', ev.timestampMs || ahoraMs);
+    guardarFila_(hoja, negocio, orden.numero, '', 'sistema', 'pausa', 'Chat reactivado por Arlen con #robot on.', '', 'reactivado', ahoraMs);
+    avisarWhatsAppArlen_(config, negocio, ev, 'Listo: el robot vuelve a contestar en el chat +' + orden.numero + '.', null);
+    return { accion: 'registrar', motivo: 'orden_reactivar' };
+  }
+
   if (plan.accion === 'registrar_eco') {
     if (!negocio || duplicado) return plan;
     var notaEco = 'eco' + (ev.archivo ? ';archivo=' + String(ev.archivo).replace(/;/g, ',') : '');

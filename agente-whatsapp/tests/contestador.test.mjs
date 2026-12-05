@@ -587,3 +587,27 @@ test('puerta a medida: también "fabriquen" y "hagan la puerta", sin confundir c
   }
   assert.equal(gs.decidirHandoff_('Es la puerta de una fábrica de zapatos', {}).pasar, false);
 });
+
+test('"#robot on" desde el número de Arlen quita la pausa, sin tocar el código', async () => {
+  const A = '573003208557';
+  assert.deepEqual({ ...gs.ordenReactivar_({ cliente: A, texto: '#robot on' }, A) }, { numero: A });
+  assert.deepEqual({ ...gs.ordenReactivar_({ cliente: A, texto: ' #Robot ON ' }, A) }, { numero: A });
+  assert.deepEqual({ ...gs.ordenReactivar_({ cliente: A, texto: '#robot on 300 111 2233' }, A) }, { numero: '573001112233' });
+  assert.deepEqual({ ...gs.ordenReactivar_({ cliente: A, texto: '#robot on +57 300 111 2233' }, A) }, { numero: '573001112233' });
+  assert.equal(gs.ordenReactivar_({ cliente: '573009998877', texto: '#robot on' }, A), null, 'solo desde el número de Arlen');
+  assert.equal(gs.ordenReactivar_({ cliente: A, texto: 'hola #robot on' }, A), null);
+  assert.equal(gs.ordenReactivar_({ cliente: A, texto: '#robot on' }, ''), null, 'sin WHATSAPP_ARLEN no hay órdenes');
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI' });
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Quiero hablar con una persona'));
+  const llamadas = ent.estado.llamadasClaude.length;
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Nadie responde, sigo aquí'));
+  const sinRespuesta = ent.estado.correos.length;
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', '#robot on'));
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Hola, tengo una puerta corrediza'));
+  assert.equal(ent.estado.llamadasClaude.length, llamadas + 1, 'después de #robot on vuelve a contestar con Claude');
+  assert.ok(ent.estado.correos.length > sinRespuesta);
+});

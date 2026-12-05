@@ -355,6 +355,22 @@ function chatEnPausa_(historial) {
   return false;
 }
 
+/**
+ * Orden de Arlen por WhatsApp para volver a encender el robot en un chat en pausa, sin tocar el código
+ * (Gerente General, 4-dic-2026). Solo vale si el mensaje viene del número de Arlen (WHATSAPP_ARLEN):
+ *   "#robot on"                → reactiva el chat de Arlen mismo (el de sus pruebas)
+ *   "#robot on 573001112233"   → reactiva el chat de ese cliente (con 57, también vale con espacios o +)
+ * Devuelve { numero } o null si el mensaje no es una orden o no viene de Arlen.
+ */
+function ordenReactivar_(ev, whatsappArlen) {
+  if (!whatsappArlen || String(ev.cliente) !== String(whatsappArlen)) return null;
+  var m = /^\s*#robot\s+on(?:\s+(\+?[0-9\s]{10,16}))?\s*$/i.exec(String(ev.texto || ''));
+  if (!m) return null;
+  var numero = m[1] ? m[1].replace(/\D/g, '') : String(ev.cliente);
+  if (numero.length === 10) numero = '57' + numero;
+  return { numero: numero };
+}
+
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)? Devuelve la lista de las que aparecen. */
 function palabrasProhibidasEn_(texto, lista) {
   var t = String(texto || '');

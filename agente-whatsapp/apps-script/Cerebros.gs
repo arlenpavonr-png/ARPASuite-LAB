@@ -11,6 +11,7 @@ var MARCA_HANDOFF = '[ARLEN]';
 
 /** Lo que Arlen escribe desde su celular en un chat en pausa para que el robot vuelva a contestar. */
 var CLAVE_REACTIVAR = '#robot';
+// Desde el número de Arlen (WHATSAPP_ARLEN): "#robot on" o "#robot on 573001112233" quita la pausa de un chat.
 
 var CEREBRO_AUTOMATISMOS = [
   'Usted atiende el WhatsApp de Automatismos ARPA (Medellín, Colombia): venta e instalación de motores para puertas. Responde en nombre del negocio, las 24 horas, incluidos sábados, domingos y festivos.',
