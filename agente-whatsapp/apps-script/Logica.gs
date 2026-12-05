@@ -206,6 +206,8 @@ function decidirHandoff_(texto, ctx) {
       return /\bvisita|agendar|\bagenda|\bcita\b|pueden venir|puede venir|vengan|venir a (mirar|ver)|pasar a (mirar|ver)/.test(t);
     }],
     ['compra', function () {
+      // ARPA Suite: fuera de Colombia el robot da el link de Gumroad; solo en Colombia pasa a Arlen.
+      if (ctx.pais && ctx.pais !== 'Colombia') return false;
       return /\b(comprar|compro|lo quiero|la quiero|me lo llevo|quiero (el|ese|uno|un) motor|como (le )?pago|donde pago|anticipo|consign|transferencia|cuenta bancaria|nequi|daviplata|separar(lo|la)?)\b/.test(t);
     }],
     ['persona', function () {
@@ -280,13 +282,18 @@ function filtrarPrecios_(texto, permitidos, opciones) {
     var re4 = /\b(?:usd)\s*(\d[\d.,]*)/gi;
     while ((m = re3.exec(t)) !== null) encontrados.push(parsearMonto_(m[1], ''));
     while ((m = re4.exec(t)) !== null) encontrados.push(parsearMonto_(m[1], ''));
+    // Monedas de la web: "1,535 MXN", "MXN 1,535", "307 soles", "S/ 307", "S/. 1,232", "PEN 307".
+    var re5 = /(?:^|[^$\d.,])(\d[\d.,]*\d|\d)\s*(?:mxn|pen|soles)\b/gi;
+    var re6 = /\b(?:mxn|pen)\s*(\d[\d.,]*\d|\d)|\bS\/\.?\s*(\d[\d.,]*\d|\d)/gi;
+    while ((m = re5.exec(t)) !== null) encontrados.push(parsearMonto_(m[1], ''));
+    while ((m = re6.exec(t)) !== null) encontrados.push(parsearMonto_(m[1] || m[2], ''));
   }
   var prohibidos = encontrados.filter(function (v) {
     return isNaN(v) || (permitidos || []).indexOf(v) === -1;
   });
   var motivos = [];
   if (prohibidos.length) motivos.push('precio_no_permitido');
-  var monedas = op.permiteUsd ? /\b(euros|mxn|soles|clp)\b/i : /\b(usd|us\$|dolares|dólares|euros)\b/i;
+  var monedas = op.permiteUsd ? /\b(euros|clp)\b/i :/\b(usd|us\$|dolares|dólares|euros)\b/i;
   if (monedas.test(t)) motivos.push('moneda_extranjera');
   // Un valor en la misma frase que "instalación" sin aclarar que va aparte.
   var frases = op.revisaInstalacion === false ? [] : t.split(/[!?\n]|\.(?=\s|$)/);
@@ -304,7 +311,7 @@ function filtrarPrecios_(texto, permitidos, opciones) {
 /** Acuse de recibo de una foto, audio, etc., con el trato de cada negocio. */
 function textoAcuse_(negocio, tipo, cuando) {
   var base = (negocio.acuseMedia || {})[tipo] ||
-    (negocio.trato === 'tu' ? 'Recibimos tu mensaje, gracias.' : 'Recibimos su mensaje, gracias.');
+    'Recibimos su mensaje, gracias.';
   return base + (negocio.acuseFinal || ' Arlen le responde ') + cuando + '.';
 }
 
@@ -524,6 +531,31 @@ function textoCerebro_(negocio) {
 }
 
 /** Bloques de sistema: el cerebro (fijo, cacheable) + el contexto del momento. */
+var PAISES_POR_PREFIJO = {
+  '52': 'México', '57': 'Colombia', '51': 'Perú', '56': 'Chile', '1': 'Estados Unidos o Canadá',
+  '593': 'Ecuador', '58': 'Venezuela', '54': 'Argentina', '591': 'Bolivia', '595': 'Paraguay',
+  '598': 'Uruguay', '502': 'Guatemala', '503': 'El Salvador', '504': 'Honduras', '505': 'Nicaragua',
+  '506': 'Costa Rica', '507': 'Panamá', '34': 'España'
+};
+
+/** País del cliente según su número de WhatsApp ("528115551234" → "México"). '' si no se sabe. */
+function paisPorNumero_(numero) {
+  var d = soloDigitos_(numero);
+  for (var largo = 3; largo >= 1; largo -= 1) {
+    var p = PAISES_POR_PREFIJO[d.slice(0, largo)];
+    if (p) return p;
+  }
+  return '';
+}
+
+/** Línea del contexto con el país y la moneda en que se cotiza (solo ARPA Suite). */
+function lineaPais_(pais) {
+  if (!pais) return '- País del cliente: no se sabe (cotice en USD y, si pregunta cómo pagar, pase el caso a Arlen).';
+  var moneda = { 'México': 'pesos mexicanos (MXN)', 'Perú': 'soles (S/)', 'Colombia': 'pesos colombianos (COP)' }[pais] || 'dólares (USD)';
+  return '- País del cliente (por su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. ' +
+    (pais === 'Colombia' ? 'Para pagar se pasa el caso a Arlen (Nequi o transferencia).' : 'Para pagar mande el enlace de Gumroad del plan.');
+}
+
 function construirSistema_(negocio, ctx) {
   var lineas = [
     'Contexto de este momento:',
@@ -531,6 +563,7 @@ function construirSistema_(negocio, ctx) {
     '- Arlen ' + (ctx.enHorario ? 'está en horario de atención.' : 'está fuera de horario.'),
     '- Arlen responde: ' + ctx.cuando + '.'
   ];
+  if (negocio.usaPais) lineas.push(lineaPais_(ctx.pais));
   if (ctx.nombre) lineas.push('- Nombre del cliente en WhatsApp: ' + ctx.nombre + ' (úselo con moderación).');
   if (ctx.tipoPuerta) {
     lineas.push('- En su ÚLTIMO mensaje el cliente habla de: ' + ctx.tipoPuerta + '. Responda sobre ese tipo de puerta; ' +
@@ -597,7 +630,10 @@ function planificar_(ev, ctx) {
   if (TIPOS_MEDIA.indexOf(ev.msgTipo) !== -1) return { accion: 'acuse', motivo: 'media_' + ev.msgTipo };
   if (!String(ev.texto || '').trim()) return { accion: 'registrar', motivo: 'sin_texto' };
   var tieneFotos = ctx.historial.some(function (f) { return f.rol === 'cliente' && f.tipo === 'image'; });
-  var h = decidirHandoff_(ev.texto, { tieneFotos: tieneFotos, reglas: ctx.negocio.reglasHandoff });
+  var h = decidirHandoff_(ev.texto, {
+    tieneFotos: tieneFotos, reglas: ctx.negocio.reglasHandoff,
+    pais: ctx.negocio.usaPais ? paisPorNumero_(ev.cliente) : ''
+  });
   return { accion: 'responder', motivo: h.pasar ? 'handoff_' + h.motivo : 'normal', handoff: h.pasar ? h.motivo : '' };
 }
 
