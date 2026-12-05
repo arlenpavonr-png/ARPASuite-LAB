@@ -148,7 +148,8 @@ function procesarEvento_(ev, config, ahoraMs) {
   }
   var sistema = construirSistema_(negocio, {
     fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
-    nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto)
+    nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto),
+    pais: negocio.usaPais ? paisPorNumero_(ev.cliente) : ''
   });
   var mensajes = construirMensajes_(vigente.concat([{ rol: 'cliente', tipo: ev.msgTipo, texto: ev.texto }]),
     CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES);
