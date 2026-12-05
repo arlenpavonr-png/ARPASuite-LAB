@@ -220,7 +220,7 @@ function decidirHandoff_(texto, ctx) {
     }],
     // Puertas a medida o fabricación: eso lo cotiza Arlen (4-dic-2026).
     ['a_medida', function () {
-      return /(a la medida|a medida|fabricar|fabrican|fabricacion|hacen (la |una )?puerta|hacer (la |una )?puerta|puerta nueva)/.test(t);
+      return /(a la medida|a medida|fabricar|fabrican|fabriquen|fabriques|fabricacion|hacen (la |una )?puerta|hagan (la |una )?puerta|hacer (la |una )?puerta|puerta nueva)/.test(t);
     }],
     // IVA, factura, crédito o financiación: el robot no habla de eso; Arlen confirma el valor final.
     ['iva_credito', function () {

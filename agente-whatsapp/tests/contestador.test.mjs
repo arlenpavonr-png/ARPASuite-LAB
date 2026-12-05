@@ -580,3 +580,10 @@ test('Arlen siempre se nombra "Arlen", nunca "ella" ni "él"', () => {
   assert.equal(gs.limpiarRespuesta_('Arlen le responde lo antes posible.'), 'Arlen le responde lo antes posible.');
   assert.equal(gs.limpiarRespuesta_('Ella tiene la puerta abierta.'), 'Ella tiene la puerta abierta.');
 });
+
+test('puerta a medida: también "fabriquen" y "hagan la puerta", sin confundir con "fábrica"', () => {
+  for (const t of ['Necesito que fabriquen la puerta también', 'Quiero que me hagan la puerta', '¿Me la fabrican?']) {
+    assert.equal(gs.decidirHandoff_(t, {}).motivo, 'a_medida', t);
+  }
+  assert.equal(gs.decidirHandoff_('Es la puerta de una fábrica de zapatos', {}).pasar, false);
+});
