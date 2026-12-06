@@ -100,6 +100,20 @@ function procesarEvento_(ev, config, ahoraMs) {
     return { accion: 'registrar', motivo: 'orden_reactivar' };
   }
 
+  // "#reset" desde el número de Arlen: borra pausa e historial de ese número y confirma (6-dic-2026).
+  var reset = negocio && ev.tipo !== 'eco' ? ordenReiniciar_(ev, config.whatsappArlen) : null;
+  if (reset) {
+    guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'cliente', ev.msgTipo, ev.texto, ev.wamid, 'orden_reset', ev.timestampMs || ahoraMs);
+    guardarFila_(hoja, negocio, reset.numero, '', 'sistema', 'reinicio',
+      'Historial y pausa reiniciados por Arlen con #reset.', '', 'reinicio', ahoraMs);
+    if (config.borrador) {
+      avisarWhatsAppArlen_(config, negocio, ev, TEXTO_RESET, null);
+    } else {
+      enviarWhatsApp_(config, negocio, ev.phoneNumberId, ev.cliente, TEXTO_RESET);
+    }
+    return { accion: 'registrar', motivo: 'orden_reset' };
+  }
+
   if (plan.accion === 'registrar_eco') {
     if (!negocio || duplicado) return plan;
     var notaEco = 'eco' + (ev.archivo ? ';archivo=' + String(ev.archivo).replace(/;/g, ',') : '');

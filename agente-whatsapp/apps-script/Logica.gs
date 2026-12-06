@@ -370,7 +370,19 @@ function ordenReactivar_(ev, whatsappArlen) {
   return { numero: numero };
 }
 
-/** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)? Devuelve la lista de las que aparecen. */
+/**
+ * "#reset" desde el número de Arlen (WHATSAPP_ARLEN): borra la pausa y el historial de ESE número (el de sus
+ * pruebas) y el robot responde "Listo, reinicié la conversación de prueba." (Gerente General, 6-dic-2026).
+ * Solo vale desde el número de Arlen. Devuelve { numero } o null.
+ */
+var TEXTO_RESET = 'Listo, reinicié la conversación de prueba.';
+function ordenReiniciar_(ev, whatsappArlen) {
+  if (!whatsappArlen || String(ev.cliente) !== String(whatsappArlen)) return null;
+  if (!/^\s*#reset\s*$/i.test(String(ev.texto || ''))) return null;
+  return { numero: String(ev.cliente) };
+}
+
+/** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)?Devuelve la lista de las que aparecen. */
 function palabrasProhibidasEn_(texto, lista) {
   var t = String(texto || '');
   return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) { return 'prohibida_' + re.source.replace(/\\b/g, '').replace(/[^a-z]/gi, ''); });
