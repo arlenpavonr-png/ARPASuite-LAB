@@ -74,23 +74,39 @@ test('silencio tras el eco de Arlen (12 h por defecto)', () => {
   assert.equal(gs.enSilencio_([{ rol: 'asistente', ms: ahora }], ahora, 12), false);
 });
 
-test('cuándo responde Arlen', () => {
+test('cuándo responde Arlen: siempre "lo antes posible", sin días ni horas', () => {
   const h = NEG.horario;
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 10), h, []).cuando, 'lo antes posible');          // miércoles
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 16, 30), h, []).cuando, 'mañana a primera hora');
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 24, 22), h, []).cuando, 'el lunes a primera hora'); // sábado
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 23, 18), h, []).cuando, 'el lunes a primera hora'); // viernes
-  assert.equal(gs.cuandoResponde_(COL(2026, 11, 1, 12), h, []).cuando, 'el martes a primera hora'); // lunes 2-nov festivo
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 22, 6), h, []).cuando, 'hoy a partir de las 8 a. m.');
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 26, 10), h, ['2026-10-26']).cuando, 'mañana a primera hora');
+  for (const ms of [COL(2026, 10, 21, 10), COL(2026, 10, 21, 16, 30), COL(2026, 10, 24, 22), COL(2026, 10, 23, 18),
+    COL(2026, 11, 1, 12), COL(2026, 10, 22, 6)]) {
+    assert.equal(gs.cuandoResponde_(ms, h, []).cuando, 'lo antes posible');
+  }
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 10), h, []).enHorario, true);
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 24, 22), h, []).enHorario, false);
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 26, 10), h, ['2026-10-26']).cuando, 'lo antes posible');
+});
+
+test('emergencias: respuesta fija de Automatismos, sin horarios inventados', () => {
+  for (const t of ['Hola, atienden emergencias?', 'Tienen servicio nocturno?', 'es una emergencia, no cierra el portón']) {
+    assert.equal(gs.decidirHandoff_(t).motivo, 'emergencia', t);
+  }
+  assert.equal(gs.decidirHandoff_('Necesito un motor urgente').pasar, false);
+  const f = gs.respuestaFija_(NEG, 'emergencia');
+  assert.match(f, /^No prestamos servicio de emergencias. Si su equipo lo instalamos nosotros, le damos prioridad en horario laboral./);
+  assert.match(f, /le responde lo antes posible/);
+  assert.match(f, /foto o video/);
+  assert.doesNotMatch(f, /lunes|mañana|primera hora|hoy mismo/);
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /EMERGENCIAS: no se prestan/);
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /Nunca invente horarios, servicios, tiempos de entrega, descuentos ni garantías/);
+  // ARPA Suite no usa esta regla.
+  assert.equal(gs.decidirHandoff_('¿Atienden emergencias?', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
 });
 
 test('armado del prompt: sistema y mensajes', () => {
-  const sis = gs.construirSistema_(NEG, { fecha: 'x', enHorario: false, cuando: 'el lunes a primera hora', handoff: 'visita', nombre: 'Ana' });
+  const sis = gs.construirSistema_(NEG, { fecha: 'x', enHorario: false, cuando: 'lo antes posible', handoff: 'visita', nombre: 'Ana' });
   assert.equal(sis.length, 2);
   assert.match(sis[0].text, /NUNCA dé precios de instalación/);
   assert.equal(sis[0].cache_control.type, 'ephemeral');
-  assert.match(sis[1].text, /el lunes a primera hora/);
+  assert.match(sis[1].text, /Arlen responde: lo antes posible/);
   assert.match(sis[1].text, /\[ARLEN\]/);
   const msgs = gs.construirMensajes_([
     { rol: 'asistente', texto: 'mensaje viejo' },
@@ -115,9 +131,9 @@ test('revisión de la respuesta: marca, markdown y respaldo', () => {
   const r1 = gs.revisarRespuesta_(NEG, '[ARLEN] **Claro**. Le paso su caso a Arlen.', { handoff: '' }, 'hoy mismo');
   assert.equal(r1.handoff, true);
   assert.equal(r1.enviar, 'Claro. Le paso su caso a Arlen.');
-  const r2 = gs.revisarRespuesta_(NEG, 'La instalación vale $300.000', {}, 'mañana a primera hora');
+  const r2 = gs.revisarRespuesta_(NEG, 'La instalación vale $300.000', {}, 'lo antes posible');
   assert.equal(r2.bloqueada, true);
-  assert.match(r2.enviar, /Le paso su caso a Arlen, que le responde mañana a primera hora/);
+  assert.match(r2.enviar, /Le paso su caso a Arlen, que le responde lo antes posible/);
   const r3 = gs.revisarRespuesta_(NEG, 'Con gusto le ayudamos.', { handoff: 'visita' }, 'hoy mismo');
   assert.match(r3.enviar, /Le paso su caso a Arlen/);
   const r4 = gs.revisarRespuesta_(NEG, '', {}, 'hoy mismo');

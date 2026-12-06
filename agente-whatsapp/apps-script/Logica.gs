@@ -165,21 +165,9 @@ function cuandoResponde_(ms, horario, festivosExtra) {
   var h = horaColombia_(ms);
   var habilHoy = esDiaHabil_(ms, horario, festivosExtra);
   var enHorario = habilHoy && h.hora >= horario.desde && h.hora < horario.hasta;
-  if (habilHoy && h.hora < horario.desde) {
-    return { enHorario: false, cuando: 'hoy a partir de las ' + horario.desde + ' a. m.' };
-  }
-  if (enHorario && h.hora < horario.hasta - 1) {
-    return { enHorario: true, cuando: 'lo antes posible' };
-  }
-  // Buscar el siguiente día hábil.
-  for (var i = 1; i <= 10; i += 1) {
-    var ms2 = ms + i * 24 * 3600 * 1000;
-    if (esDiaHabil_(ms2, horario, festivosExtra)) {
-      if (i === 1) return { enHorario: enHorario, cuando: 'mañana a primera hora' };
-      return { enHorario: enHorario, cuando: 'el ' + DIAS_ES[horaColombia_(ms2).diaSemana] + ' a primera hora' };
-    }
-  }
-  return { enHorario: enHorario, cuando: 'el siguiente día hábil' };
+  // Gerente General, 5-dic-2026: prohibido inventar días u horas de respuesta ("el lunes a primera hora").
+  // Siempre se dice "lo antes posible", sea la hora o el día que sea; enHorario solo informa a Claude.
+  return { enHorario: enHorario, cuando: 'lo antes posible' };
 }
 
 function fechaLegible_(ms) {
@@ -209,6 +197,10 @@ function decidirHandoff_(texto, ctx) {
       // ARPA Suite: fuera de Colombia el robot da el link de Gumroad; solo en Colombia pasa a Arlen.
       if (ctx.pais && ctx.pais !== 'Colombia') return false;
       return /\b(comprar|compro|lo quiero|la quiero|me lo llevo|quiero (el|ese|uno|un) motor|como (le )?pago|donde pago|anticipo|consign|transferencia|cuenta bancaria|nequi|daviplata|separar(lo|la)?)\b/.test(t);
+    }],
+    // Emergencias (Arlen, 5-dic-2026): no se prestan; respuesta fija y pasa a Arlen.
+    ['emergencia', function () {
+      return /(emergenc|servicio (nocturno|24)|atencion (nocturna|24)|atienden (de noche|en la noche|24|a toda hora|las 24|festivos|domingos)|de madrugada)/.test(t);
     }],
     ['persona', function () {
       return /(hablar con|una persona|un humano|asesor|alguien real|con arlen|llamame|llameme|me llaman|me puede llamar|me pueden llamar)/.test(t);
@@ -459,6 +451,7 @@ var MOTIVOS_LEGIBLES = {
   handoff_visita: 'pidió una visita técnica',
   handoff_compra: 'quiere comprar o pagar',
   handoff_persona: 'pidió hablar con una persona',
+  handoff_emergencia: 'preguntó por una emergencia (no se atienden)',
   handoff_molesto: 'está molesto o se queja',
   handoff_a_medida: 'pidió una puerta a medida',
   handoff_iva_credito: 'preguntó por IVA o crédito',

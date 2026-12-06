@@ -195,7 +195,7 @@ function respuestaTexto(t) {
 export function claudeSimulado(body) {
   const contexto = body.system.map((b) => b.text).join('\n');
   const ultimo = body.messages[body.messages.length - 1].content.toLowerCase();
-  const cuando = (contexto.match(/Arlen responde: (.+)\./) || [])[1] || 'el siguiente día hábil';
+  const cuando = (contexto.match(/Arlen responde: (.+)\./) || [])[1] || 'lo antes posible';
   if (/instalar|instalaci/.test(ultimo)) {
     // A propósito, un "mal día" del modelo: da un precio de instalación. El filtro debe frenarlo.
     return respuestaTexto('[ARLEN] La instalación le sale en unos $350.000, pero le paso su caso a Arlen.');

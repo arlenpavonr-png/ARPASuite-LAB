@@ -93,7 +93,7 @@ e = nuevoEntorno(); hora(e, 2026, 10, 24, 22);
 postear(e, texto(e, CLIENTE, 'Luis', 'Buenas noches, necesito que vengan a mirar la puerta del garaje para poner motor'));
 const r5 = (e.estado.enviados[0] || {}).texto || '';
 chequear('5 sábado 10 p. m.', 'responde aunque es sábado de noche', e.estado.enviados.length === 1, r5);
-chequear('5 sábado 10 p. m.', 'contexto: Arlen responde el lunes', /el lunes a primera hora/.test(JSON.stringify((e.estado.llamadasClaude[0] || {}).body || '')));
+chequear('5 sábado 10 p. m.', 'contexto: Arlen responde lo antes posible', /Arlen responde: lo antes posible/.test(JSON.stringify((e.estado.llamadasClaude[0] || {}).body || '')));
 chequear('5 sábado 10 p. m.', 'pasa a Arlen', /arlen/i.test(r5) && e.estado.correos.length === 1, r5);
 chequearEnviados('5 sábado 10 p. m.', e, 0);
 

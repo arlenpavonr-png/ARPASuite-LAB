@@ -14,8 +14,8 @@ Un asistente que responde solo, las 24 horas, el WhatsApp de Automatismos (300 5
   ficha, no se envía: se manda un mensaje de "le paso su caso a Arlen".
 - **Le pasa el caso a usted** (y le manda un correo con nombre, número, resumen y el link para responder) cuando el
   cliente pide precio de instalación, quiere visita, quiere comprar o agendar, manda fotos con medidas, está molesto
-  o pide hablar con una persona. Al cliente le dice cuándo le responde usted ("hoy mismo", "mañana a primera hora",
-  "el lunes a primera hora", según el día y la hora en Colombia, con festivos).
+  o pide hablar con una persona. Al cliente le dice cuándo le responde usted ("lo antes posible", sin días ni horas;
+  desde el 5-dic no se prometen días ni horas).
 - **Fotos, audios, ubicaciones:** acusa recibo ("Recibimos su foto, gracias...") y le avisa a usted. No las interpreta.
 - **No lo pisa a usted:** si usted escribe en un chat desde su celular, el asistente se calla en **ese** chat por
   12 horas. Los demás chats siguen atendidos.
