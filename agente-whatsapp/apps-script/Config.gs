@@ -15,6 +15,9 @@
  *   META_TOKEN              Token permanente de Meta (usuario del sistema) para la Cloud API.
  *   META_TOKEN_<NEGOCIO>    Opcional. Token distinto para un negocio (p. ej. META_TOKEN_ARPASUITE).
  *   META_API_VERSION        Opcional. Por defecto v24.0.
+ *   PROVEEDOR_POR_NUMERO    Opcional. Qué proveedor envía por cada número: "<phone_number_id>=meta,<id>=360dialog".
+ *                           Sin esta propiedad (o con un número que no está en la lista) se envía por Meta directo.
+ *   D360_API_KEY            Clave de API de 360dialog (encabezado D360-API-KEY). D360_API_KEY_<NEGOCIO> si cada negocio tiene la suya.
  *   VERIFY_TOKEN            Palabra secreta que se pega en Meta al registrar el webhook.
  *   RELAY_TOKEN             Palabra secreta compartida con el intermediario (Cloudflare Worker).
  *   PERMITIR_SIN_RELAY      SI / NO. Con NO (por defecto) solo acepta mensajes que traen RELAY_TOKEN.
@@ -85,6 +88,7 @@ function leerConfig_() {
     silencioHoras: propNumero_('SILENCIO_HORAS', CONTESTADOR_DEFAULTS.SILENCIO_HORAS),
     excluidos: listaNumeros_(prop_('NUMEROS_EXCLUIDOS')),
     festivosExtra: prop_('FESTIVOS_EXTRA').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+    proveedores: parsearProveedores_(prop_('PROVEEDOR_POR_NUMERO')),
     phoneIds: {
       automatismos: prop_('PHONE_ID_AUTOMATISMOS'),
       arpasuite: prop_('PHONE_ID_ARPASUITE')
@@ -101,4 +105,9 @@ function leerConfig_() {
 /** Token de Meta para un negocio: META_TOKEN_<NEGOCIO> o, si no hay, META_TOKEN. */
 function metaToken_(negocioClave) {
   return prop_('META_TOKEN_' + String(negocioClave || '').toUpperCase()) || prop_('META_TOKEN');
+}
+
+/** Clave de 360dialog para un negocio: D360_API_KEY_<NEGOCIO> o, si no hay, D360_API_KEY. */
+function d360Key_(negocioClave) {
+  return prop_('D360_API_KEY_' + String(negocioClave || '').toUpperCase()) || prop_('D360_API_KEY');
 }
