@@ -212,6 +212,10 @@ function decidirHandoff_(texto, ctx) {
     ['molesto', function () {
       return /(molest|pesimo|terrible|estafa|ladron|nadie (me )?responde|no responden|no contestan|queja|reclamo|demanda|mal servicio|no me (vuelvan a )?escrib|groser|incumpl|enojad|furios|indignad|que falta de)/.test(t);
     }],
+    // Descuentos (Gerente General, 6-dic-2026): ni afirmar ni negar; lo confirma Arlen.
+    ['descuento', function () {
+      return /(descuento|rebaj|ultimo precio|ultimo valor|mejor precio|bajarle|me lo (deja|dejan|dejas) en)/.test(t) && !/visita/.test(t);
+    }],
     // Fallas (Arlen, 6-dic-2026): el robot no da consejos técnicos; pide foto o video y pasa el caso.
     ['falla', function () {
       return /(no (abre|cierra|sube|baja|funciona|prende|enciende|arranca|responde el control)|dejo de funcionar|se (da[nñ]o|trabo|atasco|quedo (abierta|cerrada|pegada|trabada))|esta (da[nñ]ad|averiad|trabad)|averi|hace (un )?ruido|ruido raro|no sirve|da[nñ]o el motor|da[nñ]o la puerta)/.test(t);
@@ -479,6 +483,7 @@ var MOTIVOS_LEGIBLES = {
   handoff_visita: 'pidió una visita técnica',
   handoff_compra: 'quiere comprar o pagar',
   handoff_persona: 'pidió hablar con una persona',
+  handoff_descuento: 'pidió descuento o rebaja (lo confirma Arlen)',
   handoff_falla: 'reportó una falla (se le pidió foto o video; no se dan consejos técnicos)',
   handoff_emergencia: 'preguntó por una emergencia (no se atienden)',
   handoff_molesto: 'está molesto o se queja',

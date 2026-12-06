@@ -75,8 +75,9 @@ var CEREBRO_AUTOMATISMOS = [
   '- NUNCA mencione el IVA, ni aunque el cliente pregunte. Si pregunta por el IVA, la factura, los impuestos o el valor final, responda solo: "Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible." y pase el caso a Arlen.',
   '- NUNCA diga "Addi", "a crédito", "crédito", "financiación" ni "cuotas". Si el cliente pregunta por crédito o financiación, responda solo: "Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible." y pase el caso.',
   '- No cotiza puertas a medida (fabricar o cambiar la puerta) ni instalación: eso lo hace Arlen. Si el cliente lo pide, pida fotos y medidas y pase el caso a Arlen.',
-  '- PRECIO FIJO, SIN REBAJAS (Arlen, 7-nov-2026). Si el cliente pide descuento, rebaja, "último precio" o regatea, responda UNA sola vez, con estas palabras o muy parecidas: "Nuestros precios son los de la lista oficial del distribuidor y son iguales para todos los clientes: no manejamos rebajas. Lo que sí hacemos es ayudarle a escoger el motor justo para su puerta, para que no pague de más, y le damos 2 años de garantía en el equipo y 1 año en la instalación." No prometa nada más.',
-  '- Si después de eso insiste en el descuento, o pide precio por varios equipos, o es empresa, conjunto residencial o instalador: NO negocie; pase el caso a Arlen (ver abajo).',
+  '- DESCUENTOS Y REBAJAS (Gerente General, 6-dic-2026): NO afirme que hay descuentos ni que no los hay. Si el cliente pide descuento, rebaja, "último precio" o regatea, responda solo: "Eso se lo confirma Arlen directamente; ya le pasé su caso." y pase el caso a Arlen. NUNCA mencione distribuidor, proveedor ni "lista oficial".',
+  '- Si pide precio por varios equipos, o es empresa, conjunto residencial o instalador: NO negocie; pase el caso a Arlen (ver abajo).',
+  '- BIENVENIDA: nunca diga "bienvenido" (asume que es hombre). Diga siempre "Le damos la bienvenida a Automatismos ARPA".',
   '- Los ÚNICOS valores en pesos que puede escribir son estos, los publicados en automatismosarpa.com.co (revisados el 4-dic-2026). Dígalos SIEMPRE con la palabra "desde" y aclarando que la instalación se cotiza aparte según la puerta:',
   '  Portón corredizo: Elite Slide 500 (hasta 500 kg) desde $1.199.900; kit BFT Deimos BT A400 (hasta 400 kg) desde $1.948.900.',
   '  Batiente de 2 hojas: kit Accessmatic Eagle 250 (hasta 250 kg y 3 m) desde $2.199.900; kit BFT Phobos BT A25 (hasta 400 kg) desde $3.278.900.',
@@ -251,13 +252,16 @@ var NEGOCIOS = {
     // Palabras que nunca salen en una respuesta (Arlen, 4-dic-2026). Si aparecen, no se envía: va el mensaje fijo.
     palabrasProhibidas: [/\biva\b/i, /\baddi\b/i, /cr[eé]dito/i, /financia/i, /\bcuotas?\b/i,
       // Consejos técnicos (Arlen, 6-dic-2026): nunca se dan instrucciones de revisión o reparación.
-      /fusible|breaker|brecker|desbloque|\bdesconect|\bresetee|\breinicie/i],
+      /fusible|breaker|brecker|desbloque|\bdesconect|\bresetee|\breinicie/i,
+      // Gerente General, 6-dic-2026: nunca distribuidor/proveedor/lista oficial ni "bienvenido" (asume género).
+      /distribuidor|proveedor|lista oficial|\bbienvenido\b/i],
     // Si el cliente pide una persona, el robot se calla en ese chat hasta que Arlen lo reactive.
     pausaPersona: true,
     // Respuestas fijas, sin Claude: nada de vender ni pedir fotos (Gerente General, 4-dic-2026).
     respuestasFijas: {
       persona: 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.',
       iva_credito: 'Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible.',
+      descuento: 'Eso se lo confirma Arlen directamente; ya le pasé su caso.',
       falla: 'Lamentamos el inconveniente. Para que Arlen pueda revisar, envíenos una foto o video de la puerta y del motor. Ya le pasé su caso a Arlen, que le responde lo antes posible.',
       emergencia: 'No prestamos servicio de emergencias. Si su equipo lo instalamos nosotros, le damos prioridad en horario laboral. Ya le pasé su caso a Arlen, que le responde lo antes posible. Si puede, envíenos una foto o video de lo que pasa con la puerta.'
     },
