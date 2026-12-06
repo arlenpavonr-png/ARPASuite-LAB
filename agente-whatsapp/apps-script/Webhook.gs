@@ -336,7 +336,7 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
     '',
     'Último mensaje del cliente: ' + (ev.texto || '(' + ev.msgTipo + ')'),
     'Lo que respondió el asistente: ' + respuesta,
-    bloqueada ? '\nOJO: la respuesta de Claude traía un precio no permitido y NO se envió. Decía:\n' + bloqueada : '',
+    bloqueada ? '\nOJO: el filtro frenó la respuesta de Claude y NO se envió (el motivo va arriba). Decía:\n' + bloqueada : '',
     '',
     'Conversación reciente:',
     ultimos.join('\n') || '  (primer mensaje)',

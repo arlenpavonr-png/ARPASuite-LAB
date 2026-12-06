@@ -205,7 +205,7 @@ function cerebroArpaSuite_() {
   '',
   'QUÉ NO HACE (dígalo claro si preguntan)',
   '- No hace factura electrónica (SAT, SUNAT, SII, SRI, DIAN): hace cotizaciones y cuentas de cobro.',
-  '- NO tiene link de pago ni cobros dentro de la app: la cuenta de cobro solo trae los datos del banco del técnico. NUNCA diga "link de pago" ni "enlace de pago" hablando de la app.',
+  '- NO tiene link de pago ni cobros dentro de la app: la cuenta de cobro solo trae los datos del banco del técnico. Si preguntan si tiene link de pago, diga que hoy la app no trae link de pago y que la cuenta de cobro trae los datos bancarios para que su cliente le pague. NUNCA diga ni insinúe que la app SÍ tiene link de pago o botón de pago.',
   '- La app NO le escribe sola al cliente ni le manda mensajes por su cuenta. NUNCA diga que la app avisa, escribe o envía algo sola al cliente.',
   '- No tiene agenda general ni GPS. Nunca diga que el respaldo en la nube está "próximamente" ni recomiende exportar a CSV: el respaldo en la nube ya existe con la licencia de pago.',
   '',
@@ -323,13 +323,15 @@ var NEGOCIOS = {
       persona: 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.',
       // Arlen, 6-dic-2026: ARPA Suite no tiene descuentos ni devoluciones; para eso son los 7 días gratis. No pasan a Arlen.
       descuento: 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.',
-      devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.'
+      devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.',
+      // Gerente General, 6-dic-2026: sin link de pago en la app; la cuenta de cobro trae los datos del banco. No pasa a Arlen.
+      link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.
-    sinAvisoFija: ['descuento', 'devolucion'],
+    sinAvisoFija: ['descuento', 'devolucion', 'link_pago'],
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
-    palabrasProhibidas: [/(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
+    palabrasProhibidas: [/(^|[.!?\n])(?![^.!?\n]*\b(no|sin|ni|tampoco|nunca)\b)[^.!?\n]*(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
       /(solo|sola|autom[aá]ticamente)[^.]{0,30}(escribe|avisa|manda|env[ií]a)[^.]{0,20}(al|a su|a sus) cliente/i, /(no|sin) (funciona|sirve|trabaja)[^.]{0,30}sin internet|necesita internet (siempre|para todo)/i],
     // Habla en dólares (los demás negocios bloquean cualquier mención de USD).
     permiteUsd: true,
@@ -337,7 +339,7 @@ var NEGOCIOS = {
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['compra', 'persona', 'molesto', 'descuento', 'devolucion'],
+    reglasHandoff: ['link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',

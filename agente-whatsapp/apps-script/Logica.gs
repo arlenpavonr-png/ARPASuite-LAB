@@ -216,6 +216,10 @@ function decidirHandoff_(texto, ctx) {
     ['descuento', function () {
       return /(descuento|rebaj|ultimo precio|ultimo valor|mejor precio|bajarle|me lo (deja|dejan|dejas) en)/.test(t) && !/visita/.test(t);
     }],
+    // ¿La app tiene link de pago? (ARPA Suite, Gerente General 6-dic-2026): respuesta fija, sin pasar a Arlen.
+    ['link_pago', function () {
+      return /(tiene|tienen|trae|traen|incluye|viene|hay|existe|permite|puedo|se puede|puede|manejan)[^?.]{0,30}(link|enlace|boton|liga) de pago|(link|enlace|boton|liga) de pago[^?.]{0,25}(en|dentro de) (la )?(app|aplicacion|cotizacion|cuenta de cobro)/.test(t);
+    }],
     // Devoluciones (ARPA Suite, Arlen 6-dic-2026): no se hacen; solo se aplica si el negocio la pide en reglasHandoff.
     ['devolucion', function () {
       return /(devoluci|devolver|devuelv|reembols|reintegr|dinero de vuelta|me regresan|me regresen|garantia de (satisfaccion|dinero))/.test(t);
@@ -236,7 +240,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
-    if (!permitidas && reglas[i][0] === 'devolucion') continue; // solo ARPA Suite
+    if (!permitidas && (reglas[i][0] === 'devolucion' || reglas[i][0] === 'link_pago')) continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
@@ -437,7 +441,16 @@ function paisParaNegocio_(negocio, ev) {
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)?Devuelve la lista de las que aparecen. */
 function palabrasProhibidasEn_(texto, lista) {
   var t = String(texto || '');
-  return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) { return 'prohibida_' + re.source.replace(/\\b/g, '').replace(/[^a-z]/gi, ''); });
+  return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) {
+    var src = re.source;
+    // Motivo real para el aviso a Arlen: cada tipo de regla tiene su código.
+    if (/de pago/.test(src)) return 'prohibida_link_pago';
+    if (/solo\|sola/.test(src) && /cliente/.test(src)) return 'prohibida_escribe_solo';
+    if (/internet/.test(src)) return 'prohibida_sin_internet';
+    if (/fusible/.test(src)) return 'prohibida_consejo_tecnico';
+    if (/distribuidor/.test(src)) return 'prohibida_distribuidor';
+    return 'prohibida_' + src.replace(/\\b/g, '').replace(/[^a-z]/gi, '');
+  });
 }
 
 /**
@@ -525,6 +538,12 @@ var MOTIVOS_LEGIBLES = {
   moneda_extranjera: 'la respuesta traía dólares (no se envió)',
   valor_con_instalacion: 'la respuesta daba un valor con instalación (no se envió)',
   prohibida: 'la respuesta mencionaba IVA, crédito o financiación (no se envió)',
+  handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
+  prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',
+  prohibida_escribe_solo: 'la respuesta decía que la app le escribe sola al cliente (no se envió)',
+  prohibida_sin_internet: 'la respuesta decía que la app no funciona sin internet (no se envió)',
+  prohibida_consejo_tecnico: 'la respuesta daba un consejo técnico (no se envió)',
+  prohibida_distribuidor: 'la respuesta mencionaba distribuidores o proveedores (no se envió)',
   respuesta_vacia: 'Claude no respondió; salió el mensaje fijo',
   error_claude: 'Claude no respondió; salió el mensaje fijo',
   rechazo_claude: 'Claude no quiso responder; salió el mensaje fijo',
@@ -538,7 +557,7 @@ function motivoLegible_(nota) {
   String(nota || '').split(',').forEach(function (c) {
     c = c.trim();
     if (!c || c === 'normal' || c === 'respuesta_fija') return;
-    var frase = MOTIVOS_LEGIBLES[c.indexOf('prohibida_') === 0 ? 'prohibida' : c];
+    var frase = MOTIVOS_LEGIBLES[c] || MOTIVOS_LEGIBLES[c.indexOf('prohibida_') === 0 ? 'prohibida' : c];
     if (!frase && c.indexOf('media_') === 0) frase = 'mandó ' + descripcionTipo_(c.slice(6));
     if (!frase) frase = c.replace(/_/g, ' ');
     if (partes.indexOf(frase) === -1) partes.push(frase);

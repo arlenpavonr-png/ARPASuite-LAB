@@ -784,6 +784,30 @@ test('ARPA Suite: fuentes válidas (código de la app y página de venta); firma
   }
 });
 
+test('ARPA Suite: "¿tiene link de pago?" tiene respuesta fija sin avisar a Arlen; el filtro solo bloquea si AFIRMA el link; motivos reales', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  const reglas = AS.reglasHandoff;
+  for (const q of ['¿Tiene link de pago?', 'la app trae enlace de pago', 'Puedo cobrar con un botón de pago en la cotización', 'tiene link de pago en la cuenta de cobro?']) {
+    const h = gs.decidirHandoff_(q, { reglas, pais: 'Colombia' });
+    assert.equal(h.motivo, 'link_pago', q);
+    assert.match(gs.respuestaFija_(AS, h.motivo), /^Hoy la app no trae link de pago\. En la cuenta de cobro salen sus datos bancarios \(banco, Nequi, etc\.\) para que su cliente le pague\.$/);
+  }
+  assert.ok(AS.sinAvisoFija.includes('link_pago'));
+  assert.notEqual(gs.decidirHandoff_('Quiero comprar el plan Técnico', { reglas, pais: 'Colombia' }).motivo, 'link_pago');
+  const ok = (t) => gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada;
+  assert.equal(ok('Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios para que su cliente le pague.'), false);
+  assert.equal(ok('La app no tiene enlace de pago, pero sí datos bancarios.'), false);
+  assert.equal(ok('Sí, la app trae link de pago en la cotización.'), true);
+  assert.equal(ok('Hola. Tiene un botón de pago para sus clientes.'), true);
+  const r = gs.revisarRespuesta_(AS, 'Sí, tiene link de pago.', { handoff: '' }, 'lo antes posible');
+  assert.deepEqual([...r.motivos], ['prohibida_link_pago']);
+  const m = gs.motivoLegible_('normal,' + r.motivos[0]);
+  assert.doesNotMatch(m, /IVA/);
+  assert.match(m, /afirmaba que la app tiene link de pago/);
+  assert.match(gs.motivoLegible_('handoff_link_pago,respuesta_fija'), /^preguntó si la app tiene link de pago/);
+  assert.equal(gs.motivoLegible_('normal,prohibida_iva'), 'la respuesta mencionaba IVA, crédito o financiación (no se envió)');
+});
+
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {
   const A = '573003208557';
   assert.deepEqual({ ...gs.ordenReiniciar_({ cliente: A, texto: '#reset' }, A) }, { numero: A });
