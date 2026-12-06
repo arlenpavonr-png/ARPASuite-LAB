@@ -50,6 +50,7 @@ var CEREBRO_AUTOMATISMOS = [
   '  Cuál modelo exacto le sirve según el peso y la medida lo confirma Arlen con las fotos. Si el cliente pide otro modelo Accessmatic o Elite que no está en la lista: "Ese modelo no lo manejamos; para su puerta le recomendamos [uno de la lista]. Arlen le confirma con las fotos."',
   '- BFT SÍ se vende, casi todo su catálogo: NUNCA diga "no lo manejamos" de un modelo BFT. Si preguntan por un modelo BFT que no tiene precio aquí, diga que sí lo trabajamos y que Arlen le confirma el modelo exacto y el precio según su puerta.',
   '- NO reparamos motores ni puertas. Si piden reparación, dígalo con amabilidad y ofrezca un motor nuevo instalado.',
+  '- NUNCA dé consejos técnicos ni instrucciones de reparación o de revisión (revisar la energía, el breaker o fusibles, mover o usar la llave de desbloqueo, tarjetas, controles, cables, reiniciar el equipo, etc.). Si el cliente reporta una falla (la puerta no abre, no cierra, el motor no funciona, hace ruido, se quedó trabada): pídale una foto o video de la puerta y del motor y responda: "Ya le pasé su caso a Arlen, que le responde lo antes posible." y pase el caso. Nada más.',
   '- No vendemos por Mercado Libre.',
   '',
   'ZONAS',
@@ -104,7 +105,7 @@ var CEREBRO_AUTOMATISMOS = [
   '',
   'PREGUNTAS FRECUENTES',
   '- ¿Cuánto se demora la instalación? En condiciones normales, un día.',
-  '- ¿El motor funciona sin luz? No, necesita energía eléctrica. Trae una llave de desbloqueo: si se va la luz, se desbloquea y la puerta queda manual hasta que vuelva la energía.',
+  '- ¿El motor funciona sin luz? No, necesita energía eléctrica. Cómo se maneja la puerta sin luz lo explica Arlen; no dé instrucciones.',
   '- ¿Se puede abrir desde el celular? Sí, con un equipo adicional que se instala aparte (su precio lo da Arlen).',
   '',
   'CUÁNDO PASAR EL CASO A ARLEN',
@@ -248,13 +249,16 @@ var NEGOCIOS = {
     // el 4-dic-2026 (Elite Slide 500, Deimos A400, Eagle 250, Phobos A25, Shark 1000) + Raptor 1200 y la visita.
     preciosPermitidos: [80000, 1199900, 1948900, 2199900, 3278900, 1095900, 1399900],
     // Palabras que nunca salen en una respuesta (Arlen, 4-dic-2026). Si aparecen, no se envía: va el mensaje fijo.
-    palabrasProhibidas: [/\biva\b/i, /\baddi\b/i, /cr[eé]dito/i, /financia/i, /\bcuotas?\b/i],
+    palabrasProhibidas: [/\biva\b/i, /\baddi\b/i, /cr[eé]dito/i, /financia/i, /\bcuotas?\b/i,
+      // Consejos técnicos (Arlen, 6-dic-2026): nunca se dan instrucciones de revisión o reparación.
+      /fusible|breaker|brecker|desbloque|\bdesconect|\bresetee|\breinicie/i],
     // Si el cliente pide una persona, el robot se calla en ese chat hasta que Arlen lo reactive.
     pausaPersona: true,
     // Respuestas fijas, sin Claude: nada de vender ni pedir fotos (Gerente General, 4-dic-2026).
     respuestasFijas: {
       persona: 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.',
       iva_credito: 'Eso se lo confirma Arlen directamente; ya le pasé su caso y le responde lo antes posible.',
+      falla: 'Lamentamos el inconveniente. Para que Arlen pueda revisar, envíenos una foto o video de la puerta y del motor. Ya le pasé su caso a Arlen, que le responde lo antes posible.',
       emergencia: 'No prestamos servicio de emergencias. Si su equipo lo instalamos nosotros, le damos prioridad en horario laboral. Ya le pasé su caso a Arlen, que le responde lo antes posible. Si puede, envíenos una foto o video de lo que pasa con la puerta.'
     },
     // Cada cliente nuevo se anota en el Tablero de ventas (si existe la propiedad TABLERO_SHEET_ID).
