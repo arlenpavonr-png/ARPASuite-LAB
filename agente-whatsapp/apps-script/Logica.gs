@@ -567,6 +567,7 @@ var MOTIVOS_LEGIBLES = {
   handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
   handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
   handoff_dos_dispositivos: 'preguntó por usar la app en 2 dispositivos (respuesta fija)',
+  formato_danado: 'la respuesta de Claude llegó con el formato dañado y no se envió; salió el mensaje fijo',
   prohibida_nota_interna: 'la respuesta traía una nota interna ("este cliente", "según el sistema"...) y no se envió',
   prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',
   prohibida_escribe_solo: 'la respuesta decía que la app le escribe sola al cliente (no se envió)',
@@ -728,8 +729,15 @@ function construirSistema_(negocio, ctx) {
       'no siga con modelos ni tipos de puerta de mensajes anteriores.');
   }
   if (ctx.handoff) {
+    // (formato de 2 campos: ver al final)
     lineas.push('- Este mensaje SÍ se pasa a Arlen (motivo: ' + ctx.handoff + '). Empiece con ' +
       MARCA_HANDOFF + ', diga que le pasa el caso a Arlen y que le responde ' + ctx.cuando + '.');
+  }
+  if (negocio.respuestaJson) {
+    lineas.push('FORMATO DE SU RESPUESTA (obligatorio): responda SOLO con un objeto JSON, sin texto antes ni después y sin bloques de código: ' +
+      '{"para_cliente":"...","nota_para_arlen":"..."}. "para_cliente" es lo ÚNICO que ve el cliente: háblele directo y de usted, sin notas internas ni nada sobre su número o país; ' +
+      'si pasa el caso a Arlen, la marca ' + MARCA_HANDOFF + ' va al inicio de "para_cliente". "nota_para_arlen" es SOLO para Arlen y el cliente nunca la ve: ' +
+      'ahí va lo interno (por ejemplo "el cliente dice estar en Lima y pide precio para Perú"). Déjela "" si no hay nada que anotar. Use comillas dobles y escape los saltos de línea como \n.');
   }
   return [
     { type: 'text', text: textoCerebro_(negocio), cache_control: { type: 'ephemeral' } },
@@ -852,6 +860,18 @@ function resumenLead_(textosCliente) {
  *   { enviar: texto, handoff: bool, bloqueada: bool, motivos: [] }
  */
 function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
+  // Negocios con respuesta en 2 campos (ARPA Suite): al cliente SOLO le llega "para_cliente".
+  // La "nota_para_arlen" va solo en el aviso a Arlen. Si el formato no se puede separar, no se envía nada de Claude.
+  var nota = '';
+  if (negocio.respuestaJson) {
+    var sep = separarRespuesta_(textoClaude);
+    if (!sep.ok) {
+      var fijo = negocio.mensajeHandoff ? negocio.mensajeHandoff(cuando) : mensajeHandoffFijo_(cuando);
+      return { enviar: fijo, handoff: true, bloqueada: !!String(textoClaude || '').trim(), motivos: [String(textoClaude || '').trim() ? 'formato_danado' : 'respuesta_vacia'], nota: '' };
+    }
+    textoClaude = sep.paraCliente;
+    nota = sep.nota;
+  }
   var marca = String(textoClaude || '').indexOf(MARCA_HANDOFF) !== -1;
   var limpio = limpiarRespuesta_(textoClaude);
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
@@ -860,13 +880,37 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   if (prohibidas.length) filtro = { ok: false, motivos: filtro.motivos.concat(prohibidas) };
   if (!limpio || !filtro.ok) {
     var respaldo = negocio.mensajeHandoff ? negocio.mensajeHandoff(cuando) : mensajeHandoffFijo_(cuando);
-    return { enviar: respaldo, handoff: true, bloqueada: !!limpio, motivos: filtro.motivos.length ? filtro.motivos : ['respuesta_vacia'] };
+    return { enviar: respaldo, handoff: true, bloqueada: !!limpio, motivos: filtro.motivos.length ? filtro.motivos : ['respuesta_vacia'], nota: nota };
   }
   var handoff = marca || !!plan.handoff;
   if (handoff && !/arlen/i.test(limpio)) {
     limpio += '\n' + (negocio.fraseHandoff || 'Le paso su caso a Arlen, que le responde ') + cuando + '.';
   }
-  return { enviar: limpio, handoff: handoff, bloqueada: false, motivos: [] };
+  return { enviar: limpio, handoff: handoff, bloqueada: false, motivos: [], nota: nota };
+}
+
+/**
+ * Separa la respuesta de Claude en 2 campos: {"para_cliente": "...", "nota_para_arlen": "..."}.
+ * Devuelve { ok, paraCliente, nota }. ok=false si no es un JSON limpio con "para_cliente" (texto suelto afuera,
+ * llaves rotas, campo vacío o campos de más): en ese caso NADA de lo que escribió Claude llega al cliente.
+ */
+function separarRespuesta_(texto) {
+  var t = String(texto || '').trim();
+  if (!t) return { ok: false, paraCliente: '', nota: '' };
+  t = t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  if (t.charAt(0) !== '{' || t.charAt(t.length - 1) !== '}') return { ok: false, paraCliente: '', nota: '' };
+  var o;
+  try { o = JSON.parse(t); } catch (err) { return { ok: false, paraCliente: '', nota: '' }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { ok: false, paraCliente: '', nota: '' };
+  var claves = Object.keys(o);
+  for (var i = 0; i < claves.length; i += 1) {
+    if (claves[i] !== 'para_cliente' && claves[i] !== 'nota_para_arlen') return { ok: false, paraCliente: '', nota: '' };
+  }
+  if (typeof o.para_cliente !== 'string' || !o.para_cliente.trim()) return { ok: false, paraCliente: '', nota: '' };
+  if (o.nota_para_arlen != null && typeof o.nota_para_arlen !== 'string') return { ok: false, paraCliente: '', nota: '' };
+  // Si "para_cliente" trae restos del formato, está mal armado.
+  if (/nota_para_arlen|para_cliente|^[{\[]/.test(o.para_cliente.split(MARCA_HANDOFF).join('').trim())) return { ok: false, paraCliente: '', nota: '' };
+  return { ok: true, paraCliente: o.para_cliente.trim(), nota: String(o.nota_para_arlen || '').trim() };
 }
 
 /* ---------- Avisos a Arlen por WhatsApp (Arlen, 4-dic-2026: el WhatsApp lo abre siempre, el correo no) ---------- */
