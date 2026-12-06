@@ -406,26 +406,18 @@ function ordenReiniciar_(ev, whatsappArlen) {
 /**
  * Cambio de negocio en el NÚMERO DE PRUEBA de Meta (Gerente General, 6-dic-2026). Solo vale si el mensaje viene
  * del número de Arlen (WHATSAPP_ARLEN) y entró por el número de prueba (PHONE_ID_PRUEBA): nunca en un número real.
- *   "#arpasuite"        → el robot contesta como el Asistente ARPA Suite, con un cliente simulado de México
- *   "#arpasuite peru"   → idem, simulando Perú (mx, pe, co, ec, cl, usa)
+ *   "#arpasuite"        → el robot contesta como el Asistente ARPA Suite (el país sale del número real)
  *   "#automatismos"     → vuelve al robot de Automatismos
  * Devuelve { negocio, pais, paisInvalido } o null si no es una orden o no viene de Arlen por el número de prueba.
  */
-var PAISES_PRUEBA = {
-  mx: 'México', mexico: 'México', 'méxico': 'México', pe: 'Perú', peru: 'Perú', 'perú': 'Perú',
-  co: 'Colombia', colombia: 'Colombia', ec: 'Ecuador', ecuador: 'Ecuador', cl: 'Chile', chile: 'Chile',
-  usa: 'Estados Unidos o Canadá', eeuu: 'Estados Unidos o Canadá', us: 'Estados Unidos o Canadá'
-};
 function ordenCambiarModo_(ev, whatsappArlen, phoneIdPrueba) {
   if (!whatsappArlen || String(ev.cliente) !== String(whatsappArlen)) return null;
   if (!phoneIdPrueba || String(ev.phoneNumberId) !== String(phoneIdPrueba)) return null;
   var m = /^\s*#(arpasuite|automatismos)(?:\s+([a-záéíóúñ]+))?\s*$/i.exec(String(ev.texto || ''));
   if (!m) return null;
   var negocio = m[1].toLowerCase();
-  if (negocio === 'automatismos') return m[2] ? null : { negocio: negocio, pais: '', paisInvalido: false };
-  if (!m[2]) return { negocio: negocio, pais: 'México', paisInvalido: false };
-  var pais = PAISES_PRUEBA[m[2].toLowerCase()];
-  return { negocio: negocio, pais: pais || '', paisInvalido: !pais };
+  // Gerente General, 6-dic-2026: el país SIEMPRE sale del indicativo del número real; ya no se simula ninguno.
+  return m[2] ? null : { negocio: negocio, pais: '', paisInvalido: false };
 }
 
 /** Modo guardado en la propiedad MODO_PRUEBA ("arpasuite|México"). Solo se aceptan negocios que existen y están activos. */
@@ -436,10 +428,10 @@ function leerModoPrueba_(texto, negocios) {
   return { negocio: partes[0], pais: partes[1] || '' };
 }
 
-/** País que se usa para cotizar: el simulado en las pruebas o, si no hay, el del prefijo del número del cliente. */
+/** País que se usa para cotizar: SIEMPRE el del indicativo del número real del cliente. */
 function paisParaNegocio_(negocio, ev) {
   if (!negocio || !negocio.usaPais) return '';
-  return (ev && ev.paisPrueba) || paisPorNumero_(ev && ev.cliente);
+  return paisPorNumero_(ev && ev.cliente);
 }
 
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)?Devuelve la lista de las que aparecen. */
@@ -618,7 +610,7 @@ function paisPorNumero_(numero) {
 function lineaPais_(pais) {
   if (!pais) return '- País del cliente: no se sabe (cotice en USD y, si pregunta cómo pagar, pase el caso a Arlen).';
   var moneda = { 'México': 'pesos mexicanos (MXN)', 'Perú': 'soles (S/)', 'Colombia': 'pesos colombianos (COP)' }[pais] || 'dólares (USD)';
-  return '- País del cliente (por su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. ' +
+  return '- País del cliente (por el indicativo de su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. Si el cliente dice que está en OTRO país, no cambie la moneda ni invente el país: pase el caso a Arlen. No le diga de qué país es su número. ' +
     (pais === 'Colombia' ? 'Para pagar se pasa el caso a Arlen (Nequi o transferencia).' : 'Para pagar mande el enlace de Gumroad del plan.');
 }
 

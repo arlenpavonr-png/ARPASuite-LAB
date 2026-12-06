@@ -257,7 +257,7 @@ test('ARPA Suite: país por el número del cliente', () => {
   assert.equal(gs.paisPorNumero_('12125551234'), 'Estados Unidos o Canadá');
   assert.equal(gs.paisPorNumero_('99912345'), '');
   const sis = gs.construirSistema_(AS, { fecha: 'x', enHorario: true, cuando: 'hoy', pais: 'México' });
-  assert.match(sis[1].text, /País del cliente \(por su número de WhatsApp\): México\. Cotice en pesos mexicanos/);
+  assert.match(sis[1].text, /País del cliente \(por el indicativo de su número de WhatsApp\): México\. Cotice en pesos mexicanos/);
   assert.match(sis[1].text, /enlace de Gumroad/);
   const col = gs.construirSistema_(AS, { fecha: 'x', enHorario: true, cuando: 'hoy', pais: 'Colombia' });
   assert.match(col[1].text, /se pasa el caso a Arlen/);
@@ -735,6 +735,15 @@ test('ARPA Suite: sin descuentos ni devoluciones; respuesta fija, sin pasar a Ar
   assert.ok(!/Pasar a Arlen/i.test(nuevos), 'no se avisa a Arlen: ' + nuevos);
 });
 
+test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distinto al del número', () => {
+  const c = gs.cerebroArpaSuite_();
+  assert.match(c, /SI DICE "YA PAGUÉ"/);
+  assert.match(c, /NO se disculpe ni diga "disculpe la molestia"/);
+  assert.match(c, /NO agradezca cada respuesta/);
+  assert.match(c, /OTRO país distinto, no invente nada: pase el caso a Arlen/);
+  assert.match(gs.lineaPais_('Colombia'), /OTRO país/);
+});
+
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {
   const A = '573003208557';
   assert.deepEqual({ ...gs.ordenReiniciar_({ cliente: A, texto: '#reset' }, A) }, { numero: A });
@@ -764,16 +773,15 @@ test('"#arpasuite" / "#automatismos": solo en el número de prueba y solo desde 
   const A = '573003208557';
   const P = '100000000000001';
   const o = (texto, cliente = A, phoneNumberId = P) => gs.ordenCambiarModo_({ cliente, texto, phoneNumberId }, A, P);
-  assert.deepEqual({ ...o('#arpasuite') }, { negocio: 'arpasuite', pais: 'México', paisInvalido: false });
-  assert.deepEqual({ ...o(' #ARPASuite Peru ') }, { negocio: 'arpasuite', pais: 'Perú', paisInvalido: false });
-  assert.deepEqual({ ...o('#arpasuite co') }, { negocio: 'arpasuite', pais: 'Colombia', paisInvalido: false });
-  assert.equal(o('#arpasuite narnia').paisInvalido, true);
+  assert.deepEqual({ ...o('#arpasuite') }, { negocio: 'arpasuite', pais: '', paisInvalido: false });
+  assert.deepEqual({ ...o(' #ARPASuite ') }, { negocio: 'arpasuite', pais: '', paisInvalido: false });
+  assert.equal(o('#arpasuite peru'), null, 'ya no se simula el país: sale del número real');
   assert.deepEqual({ ...o('#automatismos') }, { negocio: 'automatismos', pais: '', paisInvalido: false });
   assert.equal(o('hola #arpasuite'), null);
   assert.equal(o('#arpasuite', '573009998877'), null, 'solo desde el número de Arlen');
   assert.equal(o('#arpasuite', A, '999'), null, 'nunca en un número que no es el de prueba');
   assert.equal(gs.ordenCambiarModo_({ cliente: A, texto: '#arpasuite', phoneNumberId: P }, A, ''), null, 'sin PHONE_ID_PRUEBA no hay cambio');
-  assert.equal(gs.leerModoPrueba_('arpasuite|México', gs.NEGOCIOS).negocio, 'arpasuite');
+  assert.equal(gs.leerModoPrueba_('arpasuite|', gs.NEGOCIOS).negocio, 'arpasuite');
   assert.equal(gs.leerModoPrueba_('', gs.NEGOCIOS), null);
   assert.equal(gs.leerModoPrueba_('inventado|México', gs.NEGOCIOS), null);
 
@@ -786,26 +794,27 @@ test('"#arpasuite" / "#automatismos": solo en el número de prueba y solo desde 
   assert.ok(sistemaDe(0).includes('Automatismos'), 'por defecto contesta Automatismos');
   dice('#arpasuite');
   assert.equal(ent.estado.llamadasClaude.length, 1, 'la orden no va a Claude');
-  assert.ok(JSON.stringify(ent.estado).includes('Asistente ARPA Suite, con un cliente simulado de México'));
-  dice('Hola, soy técnico de aires en Monterrey, ¿cuánto cuesta?');
+  assert.ok(JSON.stringify(ent.estado).includes('Asistente ARPA Suite (el país sale de su número)'));
+  dice('Soy plomero en Quito, Ecuador, ¿cuánto vale?');
   assert.equal(ent.estado.llamadasClaude.length, 2);
   assert.ok(sistemaDe(1).includes('Asistente ARPA Suite'));
-  assert.ok(sistemaDe(1).includes('México') && sistemaDe(1).includes('pesos mexicanos'));
+  // Ronda 4 (6-dic): el país sale SIEMPRE del indicativo del número real (+57 = Colombia), nunca de una prueba anterior.
+  assert.ok(sistemaDe(1).includes('Colombia') && !sistemaDe(1).includes('México (MXN)') && !/ México\. Cotice/.test(sistemaDe(1)));
+  assert.ok(sistemaDe(1).includes('OTRO país'), 'si el cliente dice otro país, se pasa a Arlen sin inventar');
   assert.ok(!JSON.stringify(ent.estado.llamadasClaude[1].body.messages).includes('#arpasuite'), 'la orden no entra al historial de Claude');
   assert.ok(!JSON.stringify(ent.estado.llamadasClaude[1].body.messages).includes('puerta corrediza'), 'cada negocio tiene su historial');
+  // Una propiedad vieja con país guardado ("arpasuite|México") ya no cambia el país.
+  ent.estado.props.MODO_PRUEBA = 'arpasuite|México';
+  dice('Hola otra vez, ¿cuánto vale?');
+  assert.ok(sistemaDe(2).includes('Colombia') && !sistemaDe(2).includes('pesos mexicanos'));
   // Otro cliente que escribe al mismo número NO cambia de negocio.
   ent.estado.reloj += 60000;
   sim.postear(ent, sim.texto(ent, '573001112233', 'Cliente', 'Hola, quiero un motor para mi portón'));
-  assert.ok(sistemaDe(2).includes('Automatismos'));
-  dice('#arpasuite usa');
-  dice('Hi, how much is it?');
-  assert.ok(sistemaDe(3).includes('Estados Unidos'));
+  assert.ok(sistemaDe(3).includes('Automatismos'));
   dice('#automatismos');
   assert.ok(JSON.stringify(ent.estado).includes('vuelve a contestar el robot de Automatismos'));
   dice('Hola de nuevo');
   assert.ok(sistemaDe(4).includes('Automatismos'));
-  dice('#arpasuite narnia');
-  assert.ok(JSON.stringify(ent.estado).includes('No reconocí ese país'));
   // Sin PHONE_ID_PRUEBA configurado, "#arpasuite" no cambia nada.
   const ent2 = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI' });
   sim.postear(ent2, sim.texto(ent2, A, 'Arlen', '#arpasuite'));
