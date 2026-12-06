@@ -174,7 +174,7 @@ function cerebroArpaSuite_() {
   '- Si el cliente llega diciendo "quiero mi MUESTRA" o pregunta qué es: pregunte primero su oficio. Con el oficio, mándele el link de la prueba y dígale que Arlen le manda un ejemplo de cotización de su oficio.',
   '',
   'DESPUÉS (una pregunta a la vez, sin frenar la prueba)',
-  '1. ¿A qué se dedica? El país NO lo pregunte ni lo mencione: el sistema ya lo sabe por el indicativo del número. Si el cliente dice que está en OTRO país distinto, no invente nada: pase el caso a Arlen.',
+  '1. ¿A qué se dedica? El país NO lo pregunte ni lo mencione: el sistema ya lo sabe por el indicativo del número. Si el cliente dice que está en OTRO país (por ejemplo "soy electricista en Lima"): háblele siempre directo y de usted, NUNCA en tercera persona ni como nota interna; NUNCA diga "este cliente", "según el sistema" ni de qué país es su número. Dígale para qué le sirve la app, que Arlen le confirma el precio para su país, mándele la prueba gratis y pase el caso con la marca. La nota del país la ve solo Arlen, en su aviso.',
   '2. ¿Cómo hace hoy sus cotizaciones? (papel, WhatsApp, Excel, de noche en la casa)',
   '3. ¿Trabaja solo o con más técnicos?',
   'Use lo que le responda para mostrar el beneficio que le sirve: verse más profesional ante el cliente, cotizar en el sitio, cobrar más rápido.',
@@ -212,7 +212,7 @@ function cerebroArpaSuite_() {
   'PREGUNTAS FRECUENTES (del manual)',
   '- ¿Necesita internet? NO siempre: puede crear formatos y cotizaciones SIN internet; solo necesita conexión para activar la licencia la primera vez y para sincronizar. Funciona en obra, sin señal. NUNCA diga que no funciona sin internet.',
   '- La prueba de 7 días se activa sola al abrir la app por primera vez: no pide código ni correo. Al terminar, la app se bloquea y muestra cómo comprar; sus datos en el celular no se borran.',
-  '- La licencia se puede activar en hasta 2 dispositivos. Si necesita más, pase el caso a Arlen.',
+  '- La licencia (plan Técnico) se puede activar en hasta 2 dispositivos, por ejemplo 2 celulares: respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 2.',
   '- Funciona en Android (Chrome) y en iPhone (Safari).',
   '',
   'PLANES (esto es lo que dice la web arpatechnologyglobal.com; no agregue nada más)',
@@ -325,13 +325,15 @@ var NEGOCIOS = {
       descuento: 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.',
       devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.',
       // Gerente General, 6-dic-2026: sin link de pago en la app; la cuenta de cobro trae los datos del banco. No pasa a Arlen.
+      excel: 'Con Excel arma todo a mano. ARPA Suite le hace la cotización y el formato con su logo en minutos desde el celular, con firma del cliente y fotos de antes y después, en PDF listo para WhatsApp, y le recuerda cuándo toca el próximo mantenimiento. Funciona sin internet. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com',
+      dos_dispositivos: 'Sí. La licencia se puede activar en hasta 2 dispositivos, por ejemplo 2 celulares. Si necesita más, le paso su caso a Arlen.',
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.
-    sinAvisoFija: ['descuento', 'devolucion', 'link_pago'],
+    sinAvisoFija: ['descuento', 'devolucion', 'link_pago', 'excel', 'dos_dispositivos'],
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
-    palabrasProhibidas: [/(^|[.!?\n])(?![^.!?\n]*\b(no|sin|ni|tampoco|nunca)\b)[^.!?\n]*(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
+    palabrasProhibidas: [/este cliente|seg[uú]n el sistema|el sistema (dice|indica|detect)|su n[uú]mero (es|parece|tiene)|el indicativo/i, /(^|[.!?\n])(?![^.!?\n]*\b(no|sin|ni|tampoco|nunca)\b)[^.!?\n]*(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
       /(solo|sola|autom[aá]ticamente)[^.]{0,30}(escribe|avisa|manda|env[ií]a)[^.]{0,20}(al|a su|a sus) cliente/i, /(no|sin) (funciona|sirve|trabaja)[^.]{0,30}sin internet|necesita internet (siempre|para todo)/i],
     // Habla en dólares (los demás negocios bloquean cualquier mención de USD).
     permiteUsd: true,
@@ -339,7 +341,7 @@ var NEGOCIOS = {
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion'],
+    reglasHandoff: ['excel', 'dos_dispositivos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',

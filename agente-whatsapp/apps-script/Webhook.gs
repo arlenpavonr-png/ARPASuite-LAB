@@ -319,6 +319,9 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
   var textosCliente = historial.filter(function (f) { return f.rol === 'cliente'; })
     .map(function (f) { return f.texto; }).concat([ev.texto || '']);
   var lead = resumenLead_(textosCliente);
+  // Nota SOLO para Arlen: si el cliente dice estar en otro país que el de su número (el cliente nunca la ve).
+  var codigoPais = negocio.usaPais ? codigoPaisDistinto_(textosCliente, paisPorNumero_(ev.cliente)) : '';
+  if (codigoPais) motivo = motivo + ',' + codigoPais;
   var ultimos = historial.slice(-8).map(function (f) {
     return '  ' + ({ cliente: 'Cliente', asistente: 'Asistente', arlen: 'Arlen', sistema: 'Sistema' }[f.rol] || f.rol) +
       ': ' + (f.texto || '(' + f.tipo + ')');

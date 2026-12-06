@@ -740,7 +740,8 @@ test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distin
   assert.match(c, /SI DICE "YA PAGUÉ"/);
   assert.match(c, /NO se disculpe ni diga "disculpe la molestia"/);
   assert.match(c, /NO agradezca cada respuesta/);
-  assert.match(c, /OTRO país distinto, no invente nada: pase el caso a Arlen/);
+  assert.match(c, /OTRO país \(por ejemplo "soy electricista en Lima"\)/);
+  assert.match(c, /pase el caso con la marca/);
   assert.match(gs.lineaPais_('Colombia'), /OTRO país/);
 });
 
@@ -752,7 +753,7 @@ test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos a
   assert.match(c, /NO tiene link de pago/);
   assert.match(c, /NO le escribe sola al cliente/);
   assert.match(c, /le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque/);
-  assert.match(c, /hasta 2 dispositivos. Si necesita más, pase el caso a Arlen/);
+  assert.match(c, /hasta 2 dispositivos, por ejemplo 2 celulares/);
   assert.match(c, /REGLA DE ORO SOBRE LA APP/);
   assert.doesNotMatch(c, /NO tiene avisos ni recordatorios|NUNCA diga que la app "le avisa/);
   const AS = gs.NEGOCIOS.arpasuite;
@@ -806,6 +807,40 @@ test('ARPA Suite: "¿tiene link de pago?" tiene respuesta fija sin avisar a Arle
   assert.match(m, /afirmaba que la app tiene link de pago/);
   assert.match(gs.motivoLegible_('handoff_link_pago,respuesta_fija'), /^preguntó si la app tiene link de pago/);
   assert.equal(gs.motivoLegible_('normal,prohibida_iva'), 'la respuesta mencionaba IVA, crédito o financiación (no se envió)');
+});
+
+test('ARPA Suite v34: Excel y 2 celulares con respuesta fija sin avisar; el cliente nunca ve notas internas ni su país por el número', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  const reglas = AS.reglasHandoff;
+  for (const q of ['¿Por qué es mejor que Excel?', 'qué diferencia tiene con Excel', 'por qué usar esto y no Excel']) {
+    const h = gs.decidirHandoff_(q, { reglas, pais: 'México' });
+    assert.equal(h.motivo, 'excel', q);
+  }
+  assert.notEqual(gs.decidirHandoff_('Hoy hago mis cotizaciones en Excel', { reglas, pais: 'México' }).motivo, 'excel');
+  const fe = gs.respuestaFija_(AS, 'excel');
+  assert.match(fe, /^Con Excel arma todo a mano\./);
+  assert.match(fe, /firma del cliente y fotos de antes y después/);
+  assert.match(fe, /Pruébela 7 días gratis, sin tarjeta: https:\/\/arpatechnologyglobal\.com$/);
+  assert.ok(AS.sinAvisoFija.includes('excel') && AS.sinAvisoFija.includes('dos_dispositivos'));
+  assert.equal(gs.decidirHandoff_('¿Puedo usarla en 2 celulares con el plan Técnico?', { reglas, pais: 'Perú' }).motivo, 'dos_dispositivos');
+  assert.equal(gs.decidirHandoff_('¿Puedo usarla en 5 celulares?', { reglas, pais: 'Perú' }).motivo, '');
+  assert.equal(gs.decidirHandoff_('¿Con PYME puedo usar 2 celulares?', { reglas, pais: 'Perú' }).motivo, '');
+  assert.match(gs.respuestaFija_(AS, 'dos_dispositivos'), /hasta 2 dispositivos/);
+  const c = gs.cerebroArpaSuite_();
+  assert.match(c, /SOLO pase el caso si pide MÁS de 2/);
+  assert.match(c, /NUNCA diga "este cliente", "según el sistema" ni de qué país es su número/);
+  const bloq = (t) => gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible');
+  for (const t of ['Este cliente dice estar en Lima, pero según el sistema su número es de Colombia.', 'Según el sistema usted es de Colombia.', 'Su número es de México, ¿verdad?', 'El indicativo es de Perú.']) {
+    const r = bloq(t);
+    assert.equal(r.bloqueada, true, t);
+    assert.deepEqual([...r.motivos], ['prohibida_nota_interna'], t);
+  }
+  assert.equal(bloq('Con gusto. La app le sirve para cotizar en el sitio. Arlen le confirma el precio para su país. Pruébela gratis: https://arpatechnologyglobal.com').bloqueada, false);
+  assert.equal(gs.codigoPaisDistinto_(['Soy electricista en Lima'], 'Colombia'), 'pais_dice_Perú_numero_Colombia');
+  assert.equal(gs.codigoPaisDistinto_(['Soy electricista en Medellín'], 'Colombia'), '');
+  assert.equal(gs.codigoPaisDistinto_(['hola'], 'Colombia'), '');
+  assert.equal(gs.motivoLegible_('normal,pais_dice_Perú_numero_Colombia'), 'dice estar en Perú, pero su número es de Colombia');
+  assert.match(gs.motivoLegible_('handoff_excel,respuesta_fija'), /Excel/);
 });
 
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {
