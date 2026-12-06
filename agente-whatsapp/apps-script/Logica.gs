@@ -343,16 +343,28 @@ function limpiarRespuesta_(texto) {
  * CLAVE_REACTIVAR (#robot) en ese chat desde su celular, o con reactivarChat() en Apps Script
  * (fila del sistema con nota "reactivado"). Lo más reciente manda.
  */
-function chatEnPausa_(historial) {
+function chatEnPausa_(historial, ahoraMs) {
+  var ultimaArlen = 0; // mensaje más reciente de Arlen en este chat, posterior a la pausa
   for (var i = historial.length - 1; i >= 0; i -= 1) {
     var f = historial[i];
     var nota = String(f.nota || '');
     if (f.rol === 'sistema' && /(^|,)(reactivado|reinicio)(,|$)/.test(nota)) return false;
     if (f.rol === 'arlen' && normalizar_(f.texto).indexOf(CLAVE_REACTIVAR) !== -1) return false;
-    if (f.rol === 'sistema' && /(^|,)pausa_persona(,|$)/.test(nota)) return true;
+    if (f.rol === 'arlen' && f.ms > ultimaArlen) ultimaArlen = f.ms;
+    if (f.rol === 'sistema' && /(^|,)pausa_persona(,|$)/.test(nota)) {
+      // La pausa se quita sola a los PAUSA_DIAS días sin mensajes de Arlen en el chat (Arlen, 6-dic-2026);
+      // si Arlen escribe, el contador vuelve a empezar. Sin ahoraMs no caduca.
+      if (ahoraMs) {
+        var desde = Math.max(Number(f.ms) || 0, ultimaArlen);
+        if (desde && ahoraMs - desde >= PAUSA_DIAS * 24 * 3600 * 1000) return false;
+      }
+      return true;
+    }
   }
   return false;
 }
+
+var PAUSA_DIAS = 3;
 
 /**
  * Orden de Arlen por WhatsApp para volver a encender el robot en un chat en pausa, sin tocar el código
@@ -626,7 +638,7 @@ function planificar_(ev, ctx) {
   if (enSilencio_(ctx.historial, ctx.ahoraMs, ctx.config.silencioHoras)) {
     return { accion: 'registrar', motivo: 'arlen_en_el_chat' };
   }
-  if (ctx.negocio.pausaPersona && chatEnPausa_(ctx.historial)) {
+  if (ctx.negocio.pausaPersona && chatEnPausa_(ctx.historial, ctx.ahoraMs)) {
     return { accion: 'registrar', motivo: 'pausa_persona' };
   }
   if (ev.timestampMs && ctx.ahoraMs - ev.timestampMs > CONTESTADOR_DEFAULTS.MAX_ANTIGUEDAD_MIN * 60000) {

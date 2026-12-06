@@ -707,3 +707,28 @@ test('"#reset" desde el número de Arlen borra pausa e historial y confirma', as
   const cuerpo = JSON.stringify(ent.estado.llamadasClaude[ent.estado.llamadasClaude.length - 1]);
   assert.ok(!cuerpo.includes('Quiero hablar con una persona'));
 });
+
+test('la pausa por "quiero una persona" se quita sola a los 3 días sin mensajes de Arlen; si Arlen escribe, reinicia el contador', () => {
+  const DIA = 24 * 3600 * 1000;
+  const t0 = Date.UTC(2026, 11, 1, 15, 0, 0);
+  const pausa = { rol: 'sistema', tipo: 'pausa', nota: 'pausa_persona', texto: '', ms: t0 };
+  assert.equal(gs.PAUSA_DIAS, 3);
+  assert.equal(gs.chatEnPausa_([pausa], t0 + 1 * DIA), true);
+  assert.equal(gs.chatEnPausa_([pausa], t0 + 3 * DIA - 1000), true);
+  assert.equal(gs.chatEnPausa_([pausa], t0 + 3 * DIA), false);
+  assert.equal(gs.chatEnPausa_([pausa], t0 + 10 * DIA), false);
+  // Arlen escribe a los 2 días: la pausa dura 3 días más desde ese mensaje.
+  const arlen = { rol: 'arlen', texto: 'Ya lo reviso', ms: t0 + 2 * DIA };
+  assert.equal(gs.chatEnPausa_([pausa, arlen], t0 + 3 * DIA), true);
+  assert.equal(gs.chatEnPausa_([pausa, arlen], t0 + 5 * DIA - 1000), true);
+  assert.equal(gs.chatEnPausa_([pausa, arlen], t0 + 5 * DIA), false);
+  // Un mensaje de Arlen ANTERIOR a la pausa no cuenta.
+  assert.equal(gs.chatEnPausa_([{ rol: 'arlen', texto: 'hola', ms: t0 - DIA }, pausa], t0 + 3 * DIA), false);
+  // Los mensajes del cliente no reinician el contador.
+  assert.equal(gs.chatEnPausa_([pausa, { rol: 'cliente', texto: 'hola?', ms: t0 + 2 * DIA }], t0 + 3 * DIA), false);
+  // planificar_ usa la hora actual.
+  const base = { negocio: gs.NEGOCIOS.automatismos, config: { activo: true, excluidos: [], silencioHoras: 0 }, duplicado: false };
+  const ev = { tipo: 'mensaje', msgTipo: 'text', texto: 'hola', cliente: '573001112233', timestampMs: t0 + 3 * DIA };
+  assert.equal(gs.planificar_(ev, { ...base, historial: [pausa], ahoraMs: t0 + 1 * DIA }).motivo, 'pausa_persona');
+  assert.notEqual(gs.planificar_(ev, { ...base, historial: [pausa], ahoraMs: t0 + 3 * DIA }).motivo, 'pausa_persona');
+});
