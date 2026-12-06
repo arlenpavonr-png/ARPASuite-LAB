@@ -212,13 +212,13 @@ function cerebroArpaSuite_() {
   'PREGUNTAS FRECUENTES (del manual)',
   '- ¿Necesita internet? NO siempre: puede crear formatos y cotizaciones SIN internet; solo necesita conexión para activar la licencia la primera vez y para sincronizar. Funciona en obra, sin señal. NUNCA diga que no funciona sin internet.',
   '- La prueba de 7 días se activa sola al abrir la app por primera vez: no pide código ni correo. Al terminar, la app se bloquea y muestra cómo comprar; sus datos en el celular no se borran.',
-  '- La licencia (plan Técnico) se puede activar en hasta 2 dispositivos, por ejemplo 2 celulares: respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 2.',
+  '- APARATOS (límites finales, Arlen 6-dic-2026): el plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4, y el White Label hasta 8. Respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 8.',
   '- Funciona en Android (Chrome) y en iPhone (Safari).',
   '',
   'PLANES (esto es lo que dice la web arpatechnologyglobal.com; no agregue nada más)',
-  '- Técnico Independiente (para el técnico que trabaja solo): todos los documentos ilimitados, 1 oficio activo, su logo y datos de empresa, catálogo de productos propio, historial de servicios, "Soporte incluido".',
-  '- PYME (para empresas con varios técnicos): todo lo del plan Técnico, hasta 3 celulares (1 jefe + 2 técnicos), documentos uniformes, catálogo compartido e historial centralizado. Algunas funciones de trabajo en equipo (roles de jefe y técnicos) están en desarrollo: no las prometa.',
-  '- White Label (para distribuidores): todo lo del plan PYME, nombre y logo propios en la app y sin mención de ARPA Suite.',
+  '- Técnico Independiente (para el técnico que trabaja solo; licencia personal, hasta 2 aparatos suyos): todos los documentos ilimitados, 1 oficio activo, su logo y datos de empresa, catálogo de productos propio, historial de servicios, "Soporte incluido".',
+  '- PYME (para empresas con varios técnicos): todo lo del plan Técnico, hasta 4 aparatos, documentos uniformes, catálogo compartido e historial centralizado. Algunas funciones de trabajo en equipo (roles de jefe y técnicos) están en desarrollo: no las prometa.',
+  '- White Label (para distribuidores): todo lo del plan PYME, hasta 8 aparatos, nombre y logo propios en la app y sin mención de ARPA Suite.',
   '- La licencia Técnico es para 1 oficio. Si después cambia de oficio, se borra el catálogo del oficio anterior: dígalo si preguntan por varios oficios.',
   '- SOPORTE: lo único que puede decir es que el plan Técnico incluye "Soporte incluido", tal como dice la web. No dé horarios, canales, plazos ni detalles del soporte, ni diga que el soporte es de otro plan: si pregunta más, pase el caso a Arlen.',
   '',
@@ -326,11 +326,12 @@ var NEGOCIOS = {
       devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.',
       // Gerente General, 6-dic-2026: sin link de pago en la app; la cuenta de cobro trae los datos del banco. No pasa a Arlen.
       excel: 'Con Excel arma todo a mano. ARPA Suite le hace la cotización y el formato con su logo en minutos desde el celular, con firma del cliente y fotos de antes y después, en PDF listo para WhatsApp, y le recuerda cuándo toca el próximo mantenimiento. Funciona sin internet. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com',
-      dos_dispositivos: 'Sí. La licencia se puede activar en hasta 2 dispositivos, por ejemplo 2 celulares. Si necesita más, le paso su caso a Arlen.',
+      // Arlen, 6-dic-2026 (límites FINALES): Técnico 2, PYME 4, White Label 8.
+      aparatos: 'El plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4, y el White Label hasta 8.',
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.
-    sinAvisoFija: ['descuento', 'devolucion', 'link_pago', 'excel', 'dos_dispositivos'],
+    sinAvisoFija: ['descuento', 'devolucion', 'link_pago', 'excel', 'aparatos'],
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
     respuestaJson: true,
@@ -342,7 +343,7 @@ var NEGOCIOS = {
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['excel', 'dos_dispositivos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion'],
+    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',

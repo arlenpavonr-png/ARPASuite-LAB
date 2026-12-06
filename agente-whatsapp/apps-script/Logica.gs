@@ -224,9 +224,13 @@ function decidirHandoff_(texto, ctx) {
     ['excel', function () {
       return /(mejor|diferen|ventaja|\bvs\b|versus|en vez de|en lugar de|por que|para que)[^?.]{0,40}\bexcel\b|\bexcel\b[^?.]{0,40}(mejor|diferen|ventaja|\bvs\b|versus)/.test(t);
     }],
-    // "¿Puedo usarla en 2 celulares?": hasta 2 dispositivos, se responde sin pasar a Arlen. Más de 2 o PYME: lo ve Arlen.
-    ['dos_dispositivos', function () {
-      return /\b(2|dos)\s+(celulares|dispositivos|telefonos|moviles|equipos)\b/.test(t) && !/(pyme|white|marca blanca|\b[3-9]\b|tres|cuatro|cinco|mas de)/.test(t);
+    // "¿Cuántos celulares / aparatos?" (Arlen, 6-dic-2026: Técnico 2, PYME 4, White Label 8): respuesta fija sin pasar a Arlen.
+    // Si pide MÁS de 8, lo ve Arlen.
+    ['aparatos', function () {
+      var cosa = '(celular(es)?|dispositivos?|aparatos?|telefonos?|moviles|tablets?|computador(es)?|\\bpcs?\\b|laptops?|portatil(es)?)';
+      var pregunta = new RegExp('(cuantos|cuantas)[^?.]{0,30}' + cosa + '|(usar|usarla|usarlo|activar|activarla|instalar|instalarla|tener|tenerla|abrir|abrirla|compartir|compartirla|funciona|funcionar|sirve|puedo|puede|se puede|permite)[^?.]{0,40}' + cosa).test(t);
+      if (!pregunta) return false;
+      return !/(\b(9|[1-9]\d+)\b|nueve|diez|once|doce|mas de (8|ocho))/.test(t);
     }],
     // Devoluciones (ARPA Suite, Arlen 6-dic-2026): no se hacen; solo se aplica si el negocio la pide en reglasHandoff.
     ['devolucion', function () {
@@ -248,7 +252,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
-    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'dos_dispositivos'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
+    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
@@ -566,7 +570,7 @@ var MOTIVOS_LEGIBLES = {
   prohibida: 'la respuesta mencionaba IVA, crédito o financiación (no se envió)',
   handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
   handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
-  handoff_dos_dispositivos: 'preguntó por usar la app en 2 dispositivos (respuesta fija)',
+  handoff_aparatos: 'preguntó cuántos aparatos puede usar (respuesta fija)',
   formato_danado: 'la respuesta de Claude llegó con el formato dañado y no se envió; salió el mensaje fijo',
   prohibida_nota_interna: 'la respuesta traía una nota interna ("este cliente", "según el sistema"...) y no se envió',
   prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',

@@ -747,7 +747,7 @@ test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distin
   assert.match(gs.lineaPais_('Colombia'), /OTRO país/);
 });
 
-test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos al cliente, 2 dispositivos', () => {
+test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos al cliente, aparatos', () => {
   const c = gs.cerebroArpaSuite_();
   assert.match(c, /puede crear formatos y cotizaciones SIN internet/);
   assert.match(c, /NUNCA diga que no funciona sin internet/);
@@ -755,7 +755,7 @@ test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos a
   assert.match(c, /NO tiene link de pago/);
   assert.match(c, /NO le escribe sola al cliente/);
   assert.match(c, /le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque/);
-  assert.match(c, /hasta 2 dispositivos, por ejemplo 2 celulares/);
+  assert.match(c, /hasta 2 aparatos suyos \(por ejemplo celular y PC, o celular y tablet\)/);
   assert.match(c, /REGLA DE ORO SOBRE LA APP/);
   assert.doesNotMatch(c, /NO tiene avisos ni recordatorios|NUNCA diga que la app "le avisa/);
   const AS = gs.NEGOCIOS.arpasuite;
@@ -763,7 +763,7 @@ test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos a
     assert.equal(gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible').bloqueada, true, t);
   }
   for (const t of ['La app le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque.', 'Sí, puede crear cotizaciones sin internet; solo la necesita para activar la licencia.', 'Aquí está el enlace de compra de Gumroad: https://arpatech.gumroad.com/l/vdfeuq',
-    'Se puede activar en hasta 2 dispositivos.', 'La cuenta de cobro trae los datos de su banco.']) {
+    'El plan Técnico se puede usar en hasta 2 aparatos.', 'La cuenta de cobro trae los datos de su banco.']) {
     assert.equal(gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible').bloqueada, false, t);
   }
 });
@@ -811,7 +811,7 @@ test('ARPA Suite: "¿tiene link de pago?" tiene respuesta fija sin avisar a Arle
   assert.equal(gs.motivoLegible_('normal,prohibida_iva'), 'la respuesta mencionaba IVA, crédito o financiación (no se envió)');
 });
 
-test('ARPA Suite v34: Excel y 2 celulares con respuesta fija sin avisar; el cliente nunca ve notas internas ni su país por el número', () => {
+test('ARPA Suite v34/v36: Excel y aparatos con respuesta fija sin avisar; el cliente nunca ve notas internas ni su país por el número', () => {
   const AS = gs.NEGOCIOS.arpasuite;
   const reglas = AS.reglasHandoff;
   for (const q of ['¿Por qué es mejor que Excel?', 'qué diferencia tiene con Excel', 'por qué usar esto y no Excel']) {
@@ -823,13 +823,19 @@ test('ARPA Suite v34: Excel y 2 celulares con respuesta fija sin avisar; el clie
   assert.match(fe, /^Con Excel arma todo a mano\./);
   assert.match(fe, /firma del cliente y fotos de antes y después/);
   assert.match(fe, /Pruébela 7 días gratis, sin tarjeta: https:\/\/arpatechnologyglobal\.com$/);
-  assert.ok(AS.sinAvisoFija.includes('excel') && AS.sinAvisoFija.includes('dos_dispositivos'));
-  assert.equal(gs.decidirHandoff_('¿Puedo usarla en 2 celulares con el plan Técnico?', { reglas, pais: 'Perú' }).motivo, 'dos_dispositivos');
-  assert.equal(gs.decidirHandoff_('¿Puedo usarla en 5 celulares?', { reglas, pais: 'Perú' }).motivo, '');
-  assert.equal(gs.decidirHandoff_('¿Con PYME puedo usar 2 celulares?', { reglas, pais: 'Perú' }).motivo, '');
-  assert.match(gs.respuestaFija_(AS, 'dos_dispositivos'), /hasta 2 dispositivos/);
+  assert.ok(AS.sinAvisoFija.includes('excel') && AS.sinAvisoFija.includes('aparatos'));
+  // v36 (Arlen, 6-dic): límites finales Técnico 2, PYME 4, White Label 8; sin pasar a Arlen salvo que pida más de 8.
+  for (const q of ['¿Puedo usarla en 2 celulares con el plan Técnico?', '¿Puedo usarla en celular y PC?', '¿Cuántos celulares puedo tener?', '¿se puede usar en mi tablet y mi celular?', '¿Con PYME puedo usar 4 celulares?', '¿Cuántos dispositivos permite el White Label?', '¿Puedo usarla en 5 celulares?']) {
+    assert.equal(gs.decidirHandoff_(q, { reglas, pais: 'Perú' }).motivo, 'aparatos', q);
+  }
+  for (const q of ['¿Puedo usarla en 12 celulares?', '¿Se puede usar en nueve dispositivos?', 'Necesito más de 8 celulares', 'Tengo un computador en la oficina']) {
+    assert.notEqual(gs.decidirHandoff_(q, { reglas, pais: 'Perú' }).motivo, 'aparatos', q);
+  }
+  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4, y el White Label hasta 8.');
+  assert.match(gs.motivoLegible_('handoff_aparatos,respuesta_fija'), /aparatos/);
   const c = gs.cerebroArpaSuite_();
-  assert.match(c, /SOLO pase el caso si pide MÁS de 2/);
+  assert.match(c, /SOLO pase el caso si pide MÁS de 8/);
+  assert.doesNotMatch(c, /3 celulares|1 jefe \+ 2 técnicos/);
   assert.match(c, /NUNCA diga "este cliente", "según el sistema" ni de qué país es su número/);
   const bloq = (t) => gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible');
   for (const t of ['Este cliente dice estar en Lima, pero según el sistema su número es de Colombia.', 'Según el sistema usted es de Colombia.', 'Su número es de México, ¿verdad?', 'El indicativo es de Perú.']) {
