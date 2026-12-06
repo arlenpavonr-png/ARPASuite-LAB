@@ -682,3 +682,28 @@ test('"#robot on" desde el número de Arlen quita la pausa, sin tocar el código
   assert.equal(ent.estado.llamadasClaude.length, llamadas + 1, 'después de #robot on vuelve a contestar con Claude');
   assert.ok(ent.estado.correos.length > sinRespuesta);
 });
+
+test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {
+  const A = '573003208557';
+  assert.deepEqual({ ...gs.ordenReiniciar_({ cliente: A, texto: '#reset' }, A) }, { numero: A });
+  assert.deepEqual({ ...gs.ordenReiniciar_({ cliente: A, texto: ' #RESET ' }, A) }, { numero: A });
+  assert.equal(gs.ordenReiniciar_({ cliente: '573009998877', texto: '#reset' }, A), null, 'solo desde el número de Arlen');
+  assert.equal(gs.ordenReiniciar_({ cliente: A, texto: 'hola #reset' }, A), null);
+  assert.equal(gs.ordenReiniciar_({ cliente: A, texto: '#reset' }, ''), null);
+  assert.equal(gs.TEXTO_RESET, 'Listo, reinicié la conversación de prueba.');
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI' });
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Quiero hablar con una persona'));
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Sigo aquí'));
+  const llamadas = ent.estado.llamadasClaude.length;
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', '#reset'));
+  assert.ok(JSON.stringify(ent.estado).includes('Listo, reinicié la conversación de prueba.'));
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Hola, tengo una puerta corrediza'));
+  assert.equal(ent.estado.llamadasClaude.length, llamadas + 1, 'tras #reset vuelve a contestar con Claude');
+  // El historial anterior ya no llega a Claude.
+  const cuerpo = JSON.stringify(ent.estado.llamadasClaude[ent.estado.llamadasClaude.length - 1]);
+  assert.ok(!cuerpo.includes('Quiero hablar con una persona'));
+});
