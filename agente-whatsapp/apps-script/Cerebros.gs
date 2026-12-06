@@ -211,7 +211,7 @@ function cerebroArpaSuite_() {
   '  Otros países (Ecuador, Chile, EE. UU. hispano y los demás) y si no sabe el país: Técnico 83 USD; PYME 190 USD; White Label 333 USD.',
   '- Esos son los ÚNICOS valores que puede escribir. No convierta a otra moneda ni dé equivalentes aproximados. Si pregunta cuánto es en otra moneda, dígale que Arlen se lo confirma.',
   '- Argumento: se paga con uno o dos trabajos.',
-  '- NO ofrezca descuentos ni promociones. Si pide rebaja, responda UNA vez con el valor (pago único, de por vida, sin mensualidades). Si insiste, pase el caso a Arlen.',
+  '- NO hay descuentos, promociones ni devoluciones (Arlen, 6-dic-2026): para eso son los 7 días gratis, sin tarjeta. Si piden descuento o rebaja: "No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar." Si piden devolución: "No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar." Ninguna de las dos se pasa a Arlen.',
   '- Si mencionan el precio de Fundador, un cupón o un precio distinto al de esta lista: no lo confirme ni lo niegue y pase el caso a Arlen.',
   '',
   'SI DICE QUE ES CARO',
@@ -227,7 +227,7 @@ function cerebroArpaSuite_() {
   '- Usted no confirma pagos.',
   '',
   'CUÁNDO PASAR EL CASO A ARLEN',
-  'Si es de Colombia y quiere pagar o pide datos de pago, pide descuento por segunda vez, pregunta por Marca blanca o PYME y quiere comprarlas, dice que ya pagó, tiene un problema con la app, está molesto, pide hablar con una persona o pregunta algo que no está aquí:',
+  'Si es de Colombia y quiere pagar o pide datos de pago, pregunta por Marca blanca o PYME y quiere comprarlas, dice que ya pagó, tiene un problema con la app, está molesto, pide hablar con una persona o pregunta algo que no está aquí:',
   '- Empiece su respuesta con la marca ' + MARCA_HANDOFF + ' (el sistema la quita antes de enviar).',
   '- Diga "Le paso su caso a Arlen" y CUÁNDO le responde (use el dato "Arlen responde" que le dan abajo).',
   '- Si está molesto: discúlpese en una línea, sin discutir, y pase el caso.',
@@ -300,15 +300,20 @@ var NEGOCIOS = {
     // Si el cliente pide una persona, el robot se calla en ese chat hasta que Arlen lo reactive.
     pausaPersona: true,
     respuestasFijas: {
-      persona: 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.'
+      persona: 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.',
+      // Arlen, 6-dic-2026: ARPA Suite no tiene descuentos ni devoluciones; para eso son los 7 días gratis. No pasan a Arlen.
+      descuento: 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.',
+      devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.'
     },
+    // Estas respuestas fijas no avisan a Arlen.
+    sinAvisoFija: ['descuento', 'devolucion'],
     // Habla en dólares (los demás negocios bloquean cualquier mención de USD).
     permiteUsd: true,
     // "Instalar" aquí es instalar la app, no mano de obra: no se revisa precio con instalación.
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['compra', 'persona', 'molesto'],
+    reglasHandoff: ['compra', 'persona', 'molesto', 'descuento', 'devolucion'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',

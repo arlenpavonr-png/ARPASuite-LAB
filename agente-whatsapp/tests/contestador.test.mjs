@@ -203,8 +203,8 @@ test('descuentos: ni afirmar ni negar; "Eso se lo confirma Arlen directamente; y
   }
   assert.equal(gs.revisarRespuesta_(NEG, 'Le damos la bienvenida a Automatismos ARPA. ¿Qué tipo de puerta desea automatizar?', { handoff: '' }, 'lo antes posible').bloqueada, false);
   assert.match(s, /Le damos la bienvenida a Automatismos ARPA/);
-  // ARPA Suite no usa esta regla (su cerebro maneja el descuento una vez y luego pasa a Arlen).
-  assert.equal(gs.decidirHandoff_('¿Me hace un descuento?', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
+  // ARPA Suite (6-dic): descuento y devolución tienen respuesta fija, sin pasar a Arlen (ver prueba propia).
+  assert.equal(gs.decidirHandoff_('¿Me hace un descuento?', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).motivo, 'descuento');
 });
 
 // ── ARPA Suite (301 609 2542), Arlen 9-nov-2026 ──
@@ -219,7 +219,7 @@ test('ARPA Suite: activo, con cerebro de usted, link de prueba y soporte como la
   const c = gs.textoCerebro_(AS);
   assert.match(c, /Asistente ARPA Suite/);
   assert.match(c, /link de la prueba gratis: https:\/\/arpatechnologyglobal\.com/); // sin la propiedad, la página principal
-  assert.match(c, /NO ofrezca descuentos/);
+  assert.match(c, /NO hay descuentos, promociones ni devoluciones/);
   assert.match(c, /No diga que es una persona/);
   assert.match(c, /Siempre de USTED/);
   assert.match(c, /"Soporte incluido"/);
@@ -704,6 +704,35 @@ test('ARPA Suite: al preguntar cómo probarla, siempre "7 días gratis, sin tarj
   assert.match(c, /SI PREGUNTAN CÓMO PROBARLA/);
   assert.match(c, /"7 días gratis, sin tarjeta"/);
   assert.match(c, /dando clic en arpatechnologyglobal\.com/);
+});
+
+test('ARPA Suite: sin descuentos ni devoluciones; respuesta fija, sin pasar a Arlen', async () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  const DESC = 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.';
+  const DEV = 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.';
+  assert.equal(gs.respuestaFija_(AS, 'descuento'), DESC);
+  assert.equal(gs.respuestaFija_(AS, 'devolucion'), DEV);
+  for (const t of ['¿Hacen devoluciones?', 'Si no me sirve, ¿me devuelven el dinero?', 'Quiero un reembolso', 'Quiero mi dinero de vuelta']) {
+    assert.equal(gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'devolucion', t);
+  }
+  // Automatismos no cambia: la regla de devolución no se aplica sin lista de reglas.
+  assert.notEqual(gs.decidirHandoff_('¿Hacen devoluciones?').motivo, 'devolucion');
+  assert.match(gs.cerebroArpaSuite_(), /No hacemos devoluciones; por eso tiene 7 días gratis/);
+  const A = '573003208557', P = '100000000000001';
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI', PHONE_ID_PRUEBA: P });
+  const dice = (txt) => { ent.estado.reloj += 60000; sim.postear(ent, sim.texto(ent, A, 'Arlen', txt)); };
+  dice('#arpasuite');
+  const correos0 = ent.estado.correos.length;
+  const llamadas0 = ent.estado.llamadasClaude.length;
+  dice('¿Me hace un descuento?');
+  dice('¿Hacen devoluciones?');
+  assert.equal(ent.estado.llamadasClaude.length, llamadas0, 'sin Claude: respuesta fija');
+  const todo = JSON.stringify(ent.estado);
+  assert.ok(todo.includes('No manejamos descuentos'));
+  assert.ok(todo.includes('No hacemos devoluciones'));
+  const nuevos = ent.estado.correos.slice(correos0).map((c) => c.subject || '').join(' | ');
+  assert.ok(!/Pasar a Arlen/i.test(nuevos), 'no se avisa a Arlen: ' + nuevos);
 });
 
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {

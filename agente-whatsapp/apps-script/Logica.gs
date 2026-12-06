@@ -216,6 +216,10 @@ function decidirHandoff_(texto, ctx) {
     ['descuento', function () {
       return /(descuento|rebaj|ultimo precio|ultimo valor|mejor precio|bajarle|me lo (deja|dejan|dejas) en)/.test(t) && !/visita/.test(t);
     }],
+    // Devoluciones (ARPA Suite, Arlen 6-dic-2026): no se hacen; solo se aplica si el negocio la pide en reglasHandoff.
+    ['devolucion', function () {
+      return /(devoluci|devolver|devuelv|reembols|reintegr|dinero de vuelta|me regresan|me regresen|garantia de (satisfaccion|dinero))/.test(t);
+    }],
     // Puertas a medida o fabricación: eso lo cotiza Arlen (4-dic-2026).
     ['a_medida', function () {
       return /(a la medida|a medida|fabricar|fabrican|fabriquen|fabriques|fabricacion|hacen (la |una )?puerta|hagan (la |una )?puerta|hacer (la |una )?puerta|puerta nueva)/.test(t);
@@ -232,6 +236,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
+    if (!permitidas && reglas[i][0] === 'devolucion') continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
