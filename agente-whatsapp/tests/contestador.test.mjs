@@ -732,3 +732,28 @@ test('la pausa por "quiero una persona" se quita sola a los 3 días sin mensajes
   assert.equal(gs.planificar_(ev, { ...base, historial: [pausa], ahoraMs: t0 + 1 * DIA }).motivo, 'pausa_persona');
   assert.notEqual(gs.planificar_(ev, { ...base, historial: [pausa], ahoraMs: t0 + 3 * DIA }).motivo, 'pausa_persona');
 });
+
+test('fallas: sin consejos técnicos; pide foto o video y pasa el caso a Arlen', () => {
+  for (const t of ['Mi puerta no abre', 'El motor no funciona', 'Se dañó el motor y la puerta quedó trabada', 'Hace un ruido raro al cerrar',
+    'se quedó pegada la puerta', 'el control no responde y no cierra']) {
+    assert.equal(gs.decidirHandoff_(t).motivo, 'falla', t);
+  }
+  for (const t of ['Quiero un motor para puerta corrediza', 'Cuánto vale el Shark 1000', 'Tienen garantía?']) {
+    assert.notEqual(gs.decidirHandoff_(t).motivo, 'falla', t);
+  }
+  // Emergencias sigue teniendo prioridad (probado por Arlen el 5-dic).
+  assert.equal(gs.decidirHandoff_('Hola. Atienden emergencias? Mi puerta no abre').motivo, 'emergencia');
+  const f = gs.respuestaFija_(NEG, 'falla');
+  assert.match(f, /foto o video de la puerta y del motor/);
+  assert.match(f, /Ya le pasé su caso a Arlen, que le responde lo antes posible\./);
+  assert.doesNotMatch(f, /revis(e|ar) la (energ|luz)|fusible|breaker|llave/i);
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /NUNCA dé consejos técnicos ni instrucciones de reparación/);
+  assert.doesNotMatch(gs.CEREBRO_AUTOMATISMOS, /Trae una llave de desbloqueo/);
+  // Red de seguridad: si Claude da un consejo técnico, no sale.
+  for (const t of ['Revise el breaker o los fusibles.', 'Use la llave de desbloqueo para abrirla a mano.', 'Desconecte el motor y vuelva a conectarlo.']) {
+    const r = gs.revisarRespuesta_(NEG, t, { handoff: '' }, 'lo antes posible');
+    assert.equal(r.bloqueada, true, t);
+    assert.match(r.enviar, /Le paso su caso a Arlen/);
+  }
+  assert.equal(gs.decidirHandoff_('Mi puerta no abre', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
+});
