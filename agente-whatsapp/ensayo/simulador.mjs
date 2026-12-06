@@ -193,6 +193,16 @@ function respuestaTexto(t) {
 }
 
 export function claudeSimulado(body) {
+  const r = claudeSimuladoBase_(body);
+  // Negocios con respuesta en 2 campos (ARPA Suite): el modelo contesta en JSON.
+  if (body.system.map((b) => b.text).join(' ').includes('"para_cliente"')) {
+    const t = r.content.find((c) => c.type === 'text');
+    t.text = JSON.stringify({ para_cliente: t.text, nota_para_arlen: '' });
+  }
+  return r;
+}
+
+function claudeSimuladoBase_(body) {
   const contexto = body.system.map((b) => b.text).join('\n');
   const ultimo = body.messages[body.messages.length - 1].content.toLowerCase();
   const cuando = (contexto.match(/Arlen responde: (.+)\./) || [])[1] || 'lo antes posible';

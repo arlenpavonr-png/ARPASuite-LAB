@@ -62,13 +62,22 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var plan = { handoff: h.pasar ? h.motivo : '' };
   var fija = respuestaFija_(negocio, plan.handoff);
   if (fija) return { texto: fija, nota: 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
+  var paisDicho = negocio.usaPais
+    ? paisDichoDistinto_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }), pais) : '';
+  if (paisDicho) {
+    plan.sinPrecios = true;
+    if (!plan.handoff) plan.handoff = 'pais_distinto';
+  }
   var sistema = construirSistema_(negocio, {
     fecha: fechaLegible_(ahora), enHorario: horario.enHorario, cuando: horario.cuando, handoff: plan.handoff,
-    tipoPuerta: tipoPuertaEn_(ultimo.texto), pais: pais
+    tipoPuerta: tipoPuertaEn_(ultimo.texto), pais: pais, paisDistinto: paisDicho
   });
-  var claude = llamarClaude_(config, sistema, construirMensajes_(historial, CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES));
-  var revision = revisarRespuesta_(negocio, claude.texto, plan, horario.cuando);
+  var resp = responderConReintento_(config, negocio, sistema, construirMensajes_(historial, CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES), plan, horario.cuando);
+  var claude = resp.claude;
+  var revision = resp.revision;
   var notas = [];
+  if (resp.reintento) notas.push('La respuesta de Claude vino con formato dañado y se reintentó una vez.');
+  if (paisDicho) notas.push('El cliente dice estar en ' + paisDicho + ' (su número es de ' + (pais || 'país desconocido') + '): no se dan precios; Arlen los confirma.');
   if (revision.bloqueada) notas.push('El filtro frenó un precio no permitido; se envió el mensaje de respaldo.');
   if (revision.handoff) notas.push('A Arlen le llegaría un correo para que tome el caso.');
   if (revision.nota) notas.push('Nota para Arlen (el cliente NO la ve): ' + revision.nota);

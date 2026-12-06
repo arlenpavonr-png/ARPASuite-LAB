@@ -187,6 +187,37 @@ for (const roto of ['Hola, con gusto. [ARLEN] Nota: cliente en Lima', '{"para_cl
   chequear('13 formato dañado', 'se avisa a Arlen', em.estado.correos.length >= 1);
 }
 
+// 14. v37: país dicho ≠ indicativo → ningún precio; mensaje fijo con para qué sirve la app. Trato informal y reintento del JSON.
+for (const [lugar, dice] of [['Quito', 'Soy plomero en Quito, ¿cuánto vale?'], ['Lima', 'Soy electricista en Lima, ¿cuánto vale?'], ['México', 'Trabajo en Monterrey, México. ¿Precio?']]) {
+  for (let v = 1; v <= 3; v += 1) {
+    const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: JSON.stringify({ para_cliente: '[ARLEN] El plan Técnico cuesta USD 59 al año y $340.000 en pesos.', nota_para_arlen: 'dice estar en ' + lugar }) }], stop_reason: 'end_turn' }) });
+    instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA });
+    hora(em, 2026, 12, 7, 10);
+    postear(em, texto(em, '573001112233', 'Cliente', dice));
+    const env = em.estado.enviados.map((m) => m.texto).join(' | ');
+    chequear('14 ' + lugar + ' ' + v, 'ningún precio llega al cliente y sale el mensaje fijo con para qué sirve la app', em.estado.enviados.length === 1 && !/USD|\$|340/.test(env) && /cotizaciones/.test(env) && /Arlen/.test(env), env);
+    chequear('14 ' + lugar + ' ' + v, 'se avisa a Arlen', em.estado.correos.length >= 1);
+  }
+}
+{
+  const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: JSON.stringify({ para_cliente: 'Claro, don Pedro, con gusto amigo.', nota_para_arlen: '' }) }], stop_reason: 'end_turn' }) });
+  instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA });
+  hora(em, 2026, 12, 7, 10);
+  postear(em, texto(em, '573001112233', 'Cliente', 'Hola'));
+  const env = em.estado.enviados.map((m) => m.texto).join(' | ');
+  chequear('14 trato informal', 'don/amigo no llega al cliente', !/don|amigo/i.test(env) && em.estado.enviados.length === 1, env);
+}
+{
+  const textos = ['{"para_cliente": "roto', JSON.stringify({ para_cliente: 'Hola, con gusto. ARPA Suite le hace cotizaciones con su logo desde el celular.', nota_para_arlen: '' })];
+  let n = 0;
+  const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: textos[Math.min(n++, 1)] }], stop_reason: 'end_turn' }) });
+  instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA });
+  hora(em, 2026, 12, 7, 10);
+  postear(em, texto(em, '573001112233', 'Cliente', 'Hola, ¿qué hace la app?'));
+  const env = em.estado.enviados.map((m) => m.texto).join(' | ');
+  chequear('14 reintento', 'JSON roto una vez: se reintenta y sale la respuesta buena', em.estado.llamadasClaude.length === 2 && /cotizaciones con su logo/.test(env), env);
+}
+
 // ---------- Informe ----------
 const fallos = resultados.filter((r) => !r.ok);
 let actual = '';

@@ -454,17 +454,21 @@ function paisParaNegocio_(negocio, ev) {
  * El cliente dice estar en un país distinto al de su número (ej. "soy electricista en Lima" con número de Colombia).
  * Devuelve el código 'pais_dice_Perú_numero_Colombia' para el aviso a Arlen (el cliente NUNCA ve esto), o ''.
  */
-function codigoPaisDistinto_(textos, paisNumero) {
+function paisDichoDistinto_(textos, paisNumero) {
   var t = normalizar_((textos || []).join(' . '));
   var lugares = [['Perú', /\b(lima|peru|arequipa|cusco|trujillo|piura|chiclayo)\b/], ['México', /\b(mexico|cdmx|monterrey|guadalajara|puebla|tijuana|cancun|merida)\b/],
-    ['Chile', /\b(chile|santiago|valparaiso|concepcion)\b/], ['Ecuador', /\b(ecuador|quito|guayaquil|cuenca)\b/], ['Colombia', /\b(colombia|bogota|medellin|cali|barranquilla|cartagena|bucaramanga)\b/],
-    ['EE. UU.', /\b(estados unidos|eeuu|usa|miami|houston|texas|california|nueva york)\b/]];
+    ['Chile', /\b(chile|valparaiso)\b/], ['Ecuador', /\b(ecuador|quito|guayaquil)\b/], ['Colombia', /\b(colombia|bogota|medellin|cali|barranquilla|cartagena|bucaramanga)\b/],
+    ['EE. UU.', /\b(estados unidos|eeuu|ee uu|miami|houston|texas|california|nueva york)\b/]];
   for (var i = 0; i < lugares.length; i += 1) {
-    if (lugares[i][1].test(t) && lugares[i][0] !== paisNumero) {
-      return 'pais_dice_' + lugares[i][0].replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '') + '_numero_' + (paisNumero || 'desconocido').replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '');
-    }
+    if (lugares[i][1].test(t) && lugares[i][0] !== paisNumero) return lugares[i][0];
   }
   return '';
+}
+
+function codigoPaisDistinto_(textos, paisNumero) {
+  var dicho = paisDichoDistinto_(textos, paisNumero);
+  if (!dicho) return '';
+  return 'pais_dice_' + dicho.replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '') + '_numero_' + (paisNumero || 'desconocido').replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '');
 }
 
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)?Devuelve la lista de las que aparecen. */
@@ -473,6 +477,7 @@ function palabrasProhibidasEn_(texto, lista) {
   return (lista || []).filter(function (re) { return re.test(t); }).map(function (re) {
     var src = re.source;
     // Motivo real para el aviso a Arlen: cada tipo de regla tiene su código.
+    if (/parcer/.test(src)) return 'prohibida_trato_informal';
     if (/de pago/.test(src)) return 'prohibida_link_pago';
     if (/seg/.test(src) && /indicativo|sistema/.test(src)) return 'prohibida_nota_interna';
     if (/solo\|sola/.test(src) && /cliente/.test(src)) return 'prohibida_escribe_solo';
@@ -572,6 +577,10 @@ var MOTIVOS_LEGIBLES = {
   handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
   handoff_aparatos: 'preguntó cuántos aparatos puede usar (respuesta fija)',
   formato_danado: 'la respuesta de Claude llegó con el formato dañado y no se envió; salió el mensaje fijo',
+  prohibida_trato_informal: 'la respuesta usó un trato informal (don, doña, amigo, parcero) y no se envió',
+  prohibida_precio_pais_distinto: 'la respuesta dio precios pero el cliente dice estar en otro país que el de su número (no se envió)',
+  handoff_pais_distinto: 'dice estar en otro país que el de su número: Arlen le confirma el precio',
+  reintento_json: 'la respuesta de Claude vino con formato dañado y se reintentó una vez',
   prohibida_nota_interna: 'la respuesta traía una nota interna ("este cliente", "según el sistema"...) y no se envió',
   prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',
   prohibida_escribe_solo: 'la respuesta decía que la app le escribe sola al cliente (no se envió)',
@@ -727,6 +736,9 @@ function construirSistema_(negocio, ctx) {
     '- Arlen responde: ' + ctx.cuando + '.'
   ];
   if (negocio.usaPais) lineas.push(lineaPais_(ctx.pais));
+  if (ctx.paisDistinto) {
+    lineas.push('- El cliente dijo estar en ' + ctx.paisDistinto + ', que NO es el país de su número. NO dé NINGÚN precio ni moneda. Háblele directo y de usted, dígale para qué le sirve la app, que Arlen le confirma el precio para su país y mándele la prueba gratis. Pase el caso con la marca. La nota del país va SOLO en "nota_para_arlen".');
+  }
   if (ctx.nombre) lineas.push('- Nombre del cliente en WhatsApp: ' + ctx.nombre + ' (úselo con moderación).');
   if (ctx.tipoPuerta) {
     lineas.push('- En su ÚLTIMO mensaje el cliente habla de: ' + ctx.tipoPuerta + '. Responda sobre ese tipo de puerta; ' +
@@ -882,6 +894,11 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
   var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);
   if (prohibidas.length) filtro = { ok: false, motivos: filtro.motivos.concat(prohibidas) };
+  // País que dice el cliente distinto al del número: NINGÚN precio (regla de código; Arlen confirma el precio).
+  if (plan && plan.sinPrecios) {
+    var conPrecio = filtrarPrecios_(limpio, [], { permiteUsd: true, revisaInstalacion: false });
+    if (conPrecio.encontrados.length) filtro = { ok: false, motivos: filtro.motivos.concat(['prohibida_precio_pais_distinto']) };
+  }
   if (!limpio || !filtro.ok) {
     var respaldo = negocio.mensajeHandoff ? negocio.mensajeHandoff(cuando) : mensajeHandoffFijo_(cuando);
     return { enviar: respaldo, handoff: true, bloqueada: !!limpio, motivos: filtro.motivos.length ? filtro.motivos : ['respuesta_vacia'], nota: nota };
@@ -891,6 +908,29 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     limpio += '\n' + (negocio.fraseHandoff || 'Le paso su caso a Arlen, que le responde ') + cuando + '.';
   }
   return { enviar: limpio, handoff: handoff, bloqueada: false, motivos: [], nota: nota };
+}
+
+/** Claude a veces escribe saltos de línea de verdad dentro de un texto del JSON (inválido): se escapan para poder leerlo. */
+function repararSaltosEnJson_(t) {
+  var out = '';
+  var dentro = false;
+  var escapado = false;
+  for (var i = 0; i < t.length; i += 1) {
+    var c = t.charAt(i);
+    if (dentro) {
+      if (escapado) { out += c; escapado = false; continue; }
+      if (c === '\\') { out += c; escapado = true; continue; }
+      if (c === '"') { dentro = false; out += c; continue; }
+      if (c === '\n') { out += '\\n'; continue; }
+      if (c === '\r') continue;
+      if (c === '\t') { out += '\\t'; continue; }
+      out += c;
+    } else {
+      if (c === '"') dentro = true;
+      out += c;
+    }
+  }
+  return out;
 }
 
 /**
@@ -904,7 +944,7 @@ function separarRespuesta_(texto) {
   t = t.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   if (t.charAt(0) !== '{' || t.charAt(t.length - 1) !== '}') return { ok: false, paraCliente: '', nota: '' };
   var o;
-  try { o = JSON.parse(t); } catch (err) { return { ok: false, paraCliente: '', nota: '' }; }
+  try { o = JSON.parse(repararSaltosEnJson_(t)); } catch (err) { return { ok: false, paraCliente: '', nota: '' }; }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return { ok: false, paraCliente: '', nota: '' };
   var claves = Object.keys(o);
   for (var i = 0; i < claves.length; i += 1) {
