@@ -744,6 +744,26 @@ test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distin
   assert.match(gs.lineaPais_('Colombia'), /OTRO país/);
 });
 
+test('ARPA Suite (manual.html): internet, sin link de pago ni avisos de mantenimiento, 2 dispositivos', () => {
+  const c = gs.cerebroArpaSuite_();
+  assert.match(c, /puede crear formatos y cotizaciones SIN internet/);
+  assert.match(c, /NUNCA diga que no funciona sin internet/);
+  assert.doesNotMatch(c, /Necesita internet\./);
+  assert.match(c, /NO tiene link de pago/);
+  assert.match(c, /NO tiene avisos ni recordatorios de mantenimiento/);
+  assert.match(c, /hasta 2 dispositivos. Si necesita más, pase el caso a Arlen/);
+  assert.match(c, /REGLA DE ORO SOBRE LA APP/);
+  assert.doesNotMatch(c, /respaldo en la nube, español|aviso de mantenimiento, respaldo|Link de pago y QR|fotos de antes y después/);
+  const AS = gs.NEGOCIOS.arpasuite;
+  for (const t of ['Tiene link de pago en la cotización', 'La app le avisa cuándo toca un mantenimiento', 'Le mando un enlace de pago', 'Recibe avisos de mantenimiento', 'La app no funciona sin internet']) {
+    assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, true, t);
+  }
+  for (const t of ['Sí, puede crear cotizaciones sin internet; solo la necesita para activar la licencia.', 'Aquí está el enlace de compra de Gumroad: https://arpatech.gumroad.com/l/vdfeuq',
+    'Se puede activar en hasta 2 dispositivos.', 'La cuenta de cobro trae los datos de su banco.']) {
+    assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, false, t);
+  }
+});
+
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {
   const A = '573003208557';
   assert.deepEqual({ ...gs.ordenReiniciar_({ cliente: A, texto: '#reset' }, A) }, { numero: A });
