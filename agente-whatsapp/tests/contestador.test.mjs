@@ -753,13 +753,31 @@ test('ARPA Suite (manual.html): internet, sin link de pago ni avisos de mantenim
   assert.match(c, /NO tiene avisos ni recordatorios de mantenimiento/);
   assert.match(c, /hasta 2 dispositivos. Si necesita más, pase el caso a Arlen/);
   assert.match(c, /REGLA DE ORO SOBRE LA APP/);
-  assert.doesNotMatch(c, /respaldo en la nube, español|aviso de mantenimiento, respaldo|Link de pago y QR|fotos de antes y después/);
+  assert.doesNotMatch(c, /aviso de mantenimiento, respaldo|Link de pago y QR/);
   const AS = gs.NEGOCIOS.arpasuite;
   for (const t of ['Tiene link de pago en la cotización', 'La app le avisa cuándo toca un mantenimiento', 'Le mando un enlace de pago', 'Recibe avisos de mantenimiento', 'La app no funciona sin internet']) {
     assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, true, t);
   }
   for (const t of ['Sí, puede crear cotizaciones sin internet; solo la necesita para activar la licencia.', 'Aquí está el enlace de compra de Gumroad: https://arpatech.gumroad.com/l/vdfeuq',
     'Se puede activar en hasta 2 dispositivos.', 'La cuenta de cobro trae los datos de su banco.']) {
+    assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, false, t);
+  }
+});
+
+test('ARPA Suite: fuentes válidas (código de la app y página de venta); firma, fotos, idiomas y respaldo en la nube', () => {
+  const c = gs.cerebroArpaSuite_();
+  assert.match(c, /DOS fuentes válidas/);
+  assert.match(c, /página de venta vigente/);
+  assert.match(c, /Firma del cliente: el cliente firma con el dedo/);
+  assert.match(c, /Fotos de antes y después: en el Formato de Servicio/);
+  assert.match(c, /Español e inglés: la app se usa en español o en inglés/);
+  assert.match(c, /Respaldo en la nube: con la licencia de pago/);
+  assert.doesNotMatch(c, /exportar el historial a CSV antes|exportar a CSV para respaldo|está "próximamente": recomiende/);
+  assert.match(c, /ni recomiende exportar a CSV/);
+  assert.doesNotMatch(c, /según el manual|vienen del manual/);
+  const AS = gs.NEGOCIOS.arpasuite;
+  for (const t of ['El cliente firma con el dedo en la pantalla y la firma sale en el PDF.', 'Puede agregar fotos de antes y después del trabajo.',
+    'La app se usa en español y en inglés.', 'Con su licencia, sus datos se respaldan solos en la nube.']) {
     assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, false, t);
   }
 });
