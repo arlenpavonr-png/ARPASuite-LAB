@@ -106,10 +106,10 @@ export function crearEntorno(opciones = {}) {
     UrlFetchApp: {
       fetch: (url, opts) => {
         if (url.indexOf('https://api.anthropic.com/') === 0) return fetchClaude(url, opts);
-        if (url.indexOf('https://graph.facebook.com/') === 0) {
+        if (url.indexOf('https://graph.facebook.com/') === 0 || url.indexOf('https://waba-v2.360dialog.io/') === 0) {
           const body = JSON.parse(opts.payload);
           const id = 'wamid.enviado.' + (estado.enviados.length + 1);
-          estado.enviados.push({ url, to: body.to, texto: body.text.body, id, ms: estado.reloj });
+          estado.enviados.push({ url, to: body.to, texto: body.text.body, id, ms: estado.reloj, headers: opts.headers || {} });
           return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ messages: [{ id }] }) };
         }
         throw new Error('URL no simulada: ' + url);

@@ -578,6 +578,57 @@ function lineaPais_(pais) {
     (pais === 'Colombia' ? 'Para pagar se pasa el caso a Arlen (Nequi o transferencia).' : 'Para pagar mande el enlace de Gumroad del plan.');
 }
 
+/** URL de envío de la API de 360dialog (sin versión ni phone_number_id en la ruta: el canal lo da la API key). */
+var D360_URL_MENSAJES = 'https://waba-v2.360dialog.io/messages';
+
+/** "1409117888948921=meta,5551234=360dialog" → { '1409117888948921': 'meta', '5551234': '360dialog' }. */
+function parsearProveedores_(texto) {
+  var mapa = {};
+  String(texto || '').split(',').forEach(function (par) {
+    var m = /^\s*(\d+)\s*=\s*([A-Za-z0-9_-]+)\s*$/.exec(par);
+    if (m) mapa[m[1]] = m[2].toLowerCase();
+  });
+  return mapa;
+}
+
+/** Proveedor de un número: '360dialog' si está así en el mapa; si no, 'meta' (Meta directo). */
+function proveedorDe_(mapa, phoneNumberId) {
+  var p = String((mapa || {})[String(phoneNumberId || '')] || 'meta').toLowerCase();
+  return p === '360dialog' || p === 'd360' ? '360dialog' : 'meta';
+}
+
+/**
+ * Pedido de envío (URL y encabezados) según el proveedor del número:
+ *   Meta directo:  https://graph.facebook.com/<versión>/<phone_number_id>/messages + Authorization: Bearer <token>
+ *   360dialog:     https://waba-v2.360dialog.io/messages + D360-API-KEY: <clave> (sin versión ni phone_number_id)
+ * El cuerpo JSON de los mensajes es el mismo de la Cloud API. Devuelve { proveedor, url, headers, etiqueta, falta }.
+ * falta: nombre de la clave que no está configurada ('' si todo bien).
+ */
+function pedidoEnvio_(proveedor, o) {
+  if (proveedor === '360dialog') {
+    var h360 = {};
+    if (o.d360Key) h360['D360-API-KEY'] = o.d360Key;
+    return { proveedor: proveedor, url: D360_URL_MENSAJES, headers: h360, etiqueta: 'd360', falta: o.d360Key ? '' : 'D360_API_KEY' };
+  }
+  return {
+    proveedor: 'meta',
+    url: 'https://graph.facebook.com/' + o.metaVersion + '/' + o.phoneNumberId + '/messages',
+    headers: o.metaToken ? { Authorization: 'Bearer ' + o.metaToken } : {},
+    etiqueta: 'meta',
+    falta: o.metaToken ? '' : 'META_TOKEN'
+  };
+}
+
+/** Pedido de envío para un número de un negocio, leyendo la configuración. */
+function pedidoParaNumero_(config, negocio, phoneNumberId) {
+  var prov = proveedorDe_(config.proveedores, phoneNumberId);
+  return pedidoEnvio_(prov, {
+    metaVersion: config.metaVersion, phoneNumberId: phoneNumberId,
+    metaToken: prov === 'meta' ? metaToken_(negocio.clave) : '',
+    d360Key: prov === '360dialog' ? d360Key_(negocio.clave) : ''
+  });
+}
+
 function construirSistema_(negocio, ctx) {
   var lineas = [
     'Contexto de este momento:',

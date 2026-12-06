@@ -244,17 +244,16 @@ function llamarClaude_(config, sistema, mensajes) {
 }
 
 function enviarWhatsApp_(config, negocio, phoneNumberId, cliente, texto) {
-  var token = metaToken_(negocio.clave);
-  if (!token) {
-    registrar_('error', 'meta', 'Falta META_TOKEN');
+  var pedido = pedidoParaNumero_(config, negocio, phoneNumberId);
+  if (pedido.falta) {
+    registrar_('error', pedido.etiqueta, 'Falta ' + pedido.falta);
     return '';
   }
-  var url = 'https://graph.facebook.com/' + config.metaVersion + '/' + phoneNumberId + '/messages';
   try {
-    var r = UrlFetchApp.fetch(url, {
+    var r = UrlFetchApp.fetch(pedido.url, {
       method: 'post',
       contentType: 'application/json',
-      headers: { Authorization: 'Bearer ' + token },
+      headers: pedido.headers,
       payload: JSON.stringify({
         messaging_product: 'whatsapp', recipient_type: 'individual', to: cliente,
         type: 'text', text: { preview_url: false, body: texto }
@@ -263,9 +262,9 @@ function enviarWhatsApp_(config, negocio, phoneNumberId, cliente, texto) {
     });
     var cuerpo = JSON.parse(r.getContentText() || '{}');
     if (r.getResponseCode() === 200 && cuerpo.messages && cuerpo.messages[0]) return cuerpo.messages[0].id;
-    registrar_('error', 'meta_' + r.getResponseCode(), r.getContentText().slice(0, 500));
+    registrar_('error', pedido.etiqueta + '_' + r.getResponseCode(), r.getContentText().slice(0, 500));
   } catch (err) {
-    registrar_('error', 'meta_red', String(err));
+    registrar_('error', pedido.etiqueta + '_red', String(err));
   }
   return '';
 }
@@ -324,20 +323,19 @@ function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
     registrar_('aviso', 'whatsapp_arlen_omitido', 'El mensaje no trae phone_number_id');
     return false;
   }
-  var token = metaToken_(negocio.clave);
-  if (!token) {
-    registrar_('aviso', 'whatsapp_arlen_omitido', 'Falta META_TOKEN');
+  var pedido = pedidoParaNumero_(config, negocio, ev.phoneNumberId);
+  if (pedido.falta) {
+    registrar_('aviso', 'whatsapp_arlen_omitido', 'Falta ' + pedido.falta);
     return false;
   }
-  var url = 'https://graph.facebook.com/' + config.metaVersion + '/' + ev.phoneNumberId + '/messages';
   var intentos = [{ type: 'text', text: { preview_url: false, body: texto } }];
   if (plantilla && config.plantillaPersona) intentos.push({ type: 'template', template: plantilla });
   for (var i = 0; i < intentos.length; i++) {
     var cuerpo = { messaging_product: 'whatsapp', recipient_type: 'individual', to: config.whatsappArlen };
     for (var k in intentos[i]) cuerpo[k] = intentos[i][k];
     try {
-      var r = UrlFetchApp.fetch(url, {
-        method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token },
+      var r = UrlFetchApp.fetch(pedido.url, {
+        method: 'post', contentType: 'application/json', headers: pedido.headers,
         payload: JSON.stringify(cuerpo), muteHttpExceptions: true
       });
       if (r.getResponseCode() === 200) {

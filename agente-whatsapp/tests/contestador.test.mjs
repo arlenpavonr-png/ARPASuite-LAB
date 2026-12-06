@@ -779,3 +779,48 @@ test('reparación (Arlen, 6-dic): solo motores que instalamos; otros se cambian 
     assert.equal(gs.revisarRespuesta_(NEG, x, { handoff: '' }, 'lo antes posible').bloqueada, false, x);
   }
 });
+
+test('360dialog: el proveedor se elige por número (Meta directo por defecto; 360dialog para el 300 568 3914)', async () => {
+  assert.deepEqual({ ...gs.parsearProveedores_('1409117888948921=meta, 555123=360dialog ,basura,12=') },
+    { 1409117888948921: 'meta', 555123: '360dialog' });
+  assert.deepEqual({ ...gs.parsearProveedores_('') }, {});
+  const mapa = gs.parsearProveedores_('1409117888948921=meta,555123=360dialog');
+  assert.equal(gs.proveedorDe_(mapa, '555123'), '360dialog');
+  assert.equal(gs.proveedorDe_(mapa, '1409117888948921'), 'meta');
+  assert.equal(gs.proveedorDe_(mapa, '999'), 'meta');
+  assert.equal(gs.proveedorDe_({}, '555123'), 'meta');
+  // Pedido de envío: sin versión ni phone id en la ruta de 360dialog; encabezado D360-API-KEY en vez del token de Meta.
+  const p360 = gs.pedidoEnvio_('360dialog', { d360Key: 'k360', metaToken: 'tm', metaVersion: 'v24.0', phoneNumberId: '555123' });
+  assert.equal(p360.url, 'https://waba-v2.360dialog.io/messages');
+  assert.deepEqual({ ...p360.headers }, { 'D360-API-KEY': 'k360' });
+  assert.equal(p360.falta, '');
+  assert.equal(gs.pedidoEnvio_('360dialog', { metaToken: 'tm' }).falta, 'D360_API_KEY');
+  const pm = gs.pedidoEnvio_('meta', { metaToken: 'tm', metaVersion: 'v24.0', phoneNumberId: '1409117888948921' });
+  assert.equal(pm.url, 'https://graph.facebook.com/v24.0/1409117888948921/messages');
+  assert.deepEqual({ ...pm.headers }, { Authorization: 'Bearer tm' });
+  assert.equal(gs.pedidoEnvio_('meta', { metaVersion: 'v24.0', phoneNumberId: '1' }).falta, 'META_TOKEN');
+
+  // Integración: el número de prueba sigue por Meta; si está marcado como 360dialog, envía por 360dialog.
+  const sim = await import('../ensayo/simulador.mjs');
+  const A = '573003208557';
+  const meta = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A });
+  sim.postear(meta, sim.texto(meta, '573001112233', 'Cliente', 'Hola, quiero un motor para una puerta corrediza'));
+  assert.ok(meta.estado.enviados.length >= 1);
+  assert.ok(meta.estado.enviados.every((e) => e.url.indexOf('https://graph.facebook.com/') === 0));
+  assert.equal(meta.estado.enviados[0].headers.Authorization, 'Bearer token-simulado');
+
+  const d360 = sim.instalar(sim.crearEntorno({ silencioso: true }), {
+    WHATSAPP_ARLEN: A, PROVEEDOR_POR_NUMERO: sim.PHONE_ID_PRUEBA + '=360dialog', D360_API_KEY: 'clave-360'
+  });
+  sim.postear(d360, sim.texto(d360, '573001112233', 'Cliente', 'Hola, quiero un motor para una puerta corrediza'));
+  assert.ok(d360.estado.enviados.length >= 1);
+  for (const e of d360.estado.enviados) {
+    assert.equal(e.url, 'https://waba-v2.360dialog.io/messages');
+    assert.equal(e.headers['D360-API-KEY'], 'clave-360');
+    assert.equal(e.headers.Authorization, undefined, 'no se manda el token de Meta a 360dialog');
+  }
+  // Sin la clave de 360dialog no se envía nada y queda el error en el Registro.
+  const sinClave = sim.instalar(sim.crearEntorno({ silencioso: true }), { PROVEEDOR_POR_NUMERO: sim.PHONE_ID_PRUEBA + '=360dialog' });
+  sim.postear(sinClave, sim.texto(sinClave, '573001112233', 'Cliente', 'Hola'));
+  assert.equal(sinClave.estado.enviados.length, 0);
+});
