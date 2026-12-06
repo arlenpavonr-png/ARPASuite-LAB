@@ -216,10 +216,6 @@ function decidirHandoff_(texto, ctx) {
     ['descuento', function () {
       return /(descuento|rebaj|ultimo precio|ultimo valor|mejor precio|bajarle|me lo (deja|dejan|dejas) en)/.test(t) && !/visita/.test(t);
     }],
-    // Fallas (Arlen, 6-dic-2026): el robot no da consejos técnicos; pide foto o video y pasa el caso.
-    ['falla', function () {
-      return /(no (abre|cierra|sube|baja|funciona|prende|enciende|arranca|responde el control)|dejo de funcionar|se (da[nñ]o|trabo|atasco|quedo (abierta|cerrada|pegada|trabada))|esta (da[nñ]ad|averiad|trabad)|averi|hace (un )?ruido|ruido raro|no sirve|da[nñ]o el motor|da[nñ]o la puerta)/.test(t);
-    }],
     // Puertas a medida o fabricación: eso lo cotiza Arlen (4-dic-2026).
     ['a_medida', function () {
       return /(a la medida|a medida|fabricar|fabrican|fabriquen|fabriques|fabricacion|hacen (la |una )?puerta|hagan (la |una )?puerta|hacer (la |una )?puerta|puerta nueva)/.test(t);
@@ -484,7 +480,6 @@ var MOTIVOS_LEGIBLES = {
   handoff_compra: 'quiere comprar o pagar',
   handoff_persona: 'pidió hablar con una persona',
   handoff_descuento: 'pidió descuento o rebaja (lo confirma Arlen)',
-  handoff_falla: 'reportó una falla (se le pidió foto o video; no se dan consejos técnicos)',
   handoff_emergencia: 'preguntó por una emergencia (no se atienden)',
   handoff_molesto: 'está molesto o se queja',
   handoff_a_medida: 'pidió una puerta a medida',
