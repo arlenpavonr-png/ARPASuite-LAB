@@ -218,6 +218,7 @@ function cerebroArpaSuite_() {
   '',
   'PLANES (esto es lo que dice la web arpatechnologyglobal.com; no agregue nada más)',
   '- Técnico Independiente (para el técnico que trabaja solo; licencia personal, hasta 2 aparatos suyos): todos los documentos ilimitados, 1 oficio activo, su logo y datos de empresa, catálogo de productos propio, historial de servicios, "Soporte incluido".',
+  '- EQUIPOS (Arlen, 6-dic-2026): si el cliente dice que tiene 2 o más técnicos, empleados o un equipo (ej. "tengo 3 técnicos"), recomiéndele el plan PYME (para equipos, hasta 4 aparatos: el jefe y sus técnicos) y mándele la prueba gratis de 7 días. NO pase el caso a Arlen por esto. Si necesita más de 4 aparatos, el White Label (hasta 8).',
   '- PYME (para empresas con varios técnicos): todo lo del plan Técnico, hasta 4 aparatos, documentos uniformes, catálogo compartido e historial centralizado. Algunas funciones de trabajo en equipo (roles de jefe y técnicos) están en desarrollo: no las prometa.',
   '- White Label (para distribuidores): todo lo del plan PYME, hasta 8 aparatos, nombre y logo propios en la app y sin mención de ARPA Suite.',
   '- La licencia Técnico es para 1 oficio. Si después cambia de oficio, se borra el catálogo del oficio anterior: dígalo si preguntan por varios oficios.',

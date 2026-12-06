@@ -1115,3 +1115,32 @@ test('v37: reintento de 1 vez si el JSON se rompe (flujo completo)', async () =>
   const env = ent.estado.enviados.map((m) => m.texto).join('|');
   assert.ok(/cotizaciones con su logo/.test(env));
 });
+
+// ---------- v38 (6-dic-2026) ----------
+test('v38: el número de Arlen no tiene tope por chat; los demás sí', () => {
+  const lim = { dia: 200, chat: 3 };
+  let e = null;
+  for (let i = 0; i < 10; i += 1) { const r = gs.decidirCupo_(e, '2026-12-06', 'ARLEN', lim, true); assert.equal(r.ok, true, 'vuelta ' + i); e = r.estado; }
+  let o = null;
+  for (let i = 0; i < 3; i += 1) o = gs.decidirCupo_(e, '2026-12-06', 'OTRO', lim, false), e = o.estado;
+  assert.equal(gs.decidirCupo_(e, '2026-12-06', 'OTRO', lim, false).motivo, 'tope_chat');
+  assert.equal(gs.decidirCupo_(e, '2026-12-06', 'ARLEN', { dia: 13, chat: 3 }, true).motivo, 'tope_dia', 'el tope del día sí cuenta');
+});
+
+test('v38: el cerebro recomienda PYME a quien dice que tiene varios técnicos, sin pasar a Arlen', () => {
+  const c = AS.cerebro;
+  assert.ok(/tengo 3 técnicos/.test(c) && /plan PYME/.test(c) && /NO pase el caso a Arlen por esto/.test(c));
+  assert.equal(gs.decidirHandoff_('Tengo 3 técnicos, ¿qué plan me sirve?', { reglas: AS.reglasHandoff, pais: 'Colombia' }).pasar, false);
+});
+
+test('v38: [EMERGENCIA] solo en el número de prueba', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const mal = () => ({ content: [{ type: 'text', text: 'texto suelto roto' }], stop_reason: 'end_turn' });
+  const hacer = (phone) => {
+    const em = sim.instalar(sim.crearEntorno({ silencioso: true, claude: mal }), { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: phone, PHONE_ID_PRUEBA: sim.PHONE_ID_PRUEBA });
+    em.estado.reloj = Date.UTC(2026, 11, 7, 15);
+    sim.postear(em, sim.texto(em, '573001112233', 'Cliente', 'Hola'));
+    return em.estado.enviados.map((m) => m.texto).join('|');
+  };
+  assert.ok(/^\[EMERGENCIA\] /.test(hacer(sim.PHONE_ID_PRUEBA)));
+});

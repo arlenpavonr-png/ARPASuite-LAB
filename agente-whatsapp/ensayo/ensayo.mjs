@@ -218,6 +218,24 @@ for (const [lugar, dice] of [['Quito', 'Soy plomero en Quito, ¿cuánto vale?'],
   chequear('14 reintento', 'JSON roto una vez: se reintenta y sale la respuesta buena', em.estado.llamadasClaude.length === 2 && /cotizaciones con su logo/.test(env), env);
 }
 
+// 15. v38: el número de Arlen (pruebas) no se topa a las 30 respuestas; otro cliente sí; el aviso de emergencia lleva [EMERGENCIA] en el número de prueba.
+{
+  const ARLEN = '573003208557';
+  const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: JSON.stringify({ para_cliente: 'Claro, con gusto. ¿Cuántos técnicos trabajan con usted?', nota_para_arlen: '' }) }], stop_reason: 'end_turn' }) });
+  instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA, WHATSAPP_ARLEN: ARLEN });
+  hora(em, 2026, 12, 7, 10);
+  for (let i = 0; i < 35; i += 1) { em.estado.reloj += 60000; postear(em, texto(em, ARLEN, 'Arlen', 'Hola, cuénteme del plan ' + i)); }
+  const ultimo = em.estado.enviados[em.estado.enviados.length - 1];
+  chequear('15 tope por chat', 'Arlen manda 35 mensajes y todos reciben respuesta de Claude', em.estado.llamadasClaude.length === 35 && !/EMERGENCIA|Gracias por escribirnos/.test(JSON.stringify(ultimo || {})), String(em.estado.llamadasClaude.length));
+}
+{
+  const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: 'roto sin json' }], stop_reason: 'end_turn' }) });
+  instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA, PHONE_ID_PRUEBA });
+  hora(em, 2026, 12, 7, 10);
+  postear(em, texto(em, '573001112233', 'Cliente', 'Hola'));
+  chequear('15 emergencia', 'en el número de prueba sale con [EMERGENCIA]', /^\[EMERGENCIA\]/.test(em.estado.enviados.map((m) => m.texto).join('|')));
+}
+
 // ---------- Informe ----------
 const fallos = resultados.filter((r) => !r.ok);
 let actual = '';

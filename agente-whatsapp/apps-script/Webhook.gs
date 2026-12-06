@@ -189,7 +189,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   var cupo = usarCupoClaude_(config, ev.cliente, ahoraMs);
   if (!cupo.ok) {
     var fijo = negocio.mensajeHandoff ? negocio.mensajeHandoff(horario.cuando) : mensajeHandoffFijo_(horario.cuando);
-    entregar_(config, negocio, ev, fijo, plan.motivo + ',' + cupo.motivo, hoja, ahoraMs);
+    entregar_(config, negocio, ev, marcaEmergencia_(config, ev, fijo), plan.motivo + ',' + cupo.motivo, hoja, ahoraMs);
     if (cupo.recienLlego) {
       avisarFalla_(cupo.motivo, cupo.motivo === 'tope_dia'
         ? 'El robot llegó al tope de ' + config.limites.dia + ' respuestas de hoy. Hasta mañana, a cada cliente le contesta el mensaje fijo de "le paso su caso a Arlen" y usted debe responderle. Si quiere subir el tope, cambie MAX_RESPUESTAS_DIA en las propiedades del script.'
@@ -217,13 +217,20 @@ function procesarEvento_(ev, config, ahoraMs) {
   var claude = resp.claude;
   var revision = resp.revision;
   var nota = [plan.motivo].concat(resp.reintento ? ['reintento_json'] : [], revision.motivos, claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
-  entregar_(config, negocio, ev, revision.enviar, nota, hoja, ahoraMs);
+  var emergencia = revision.bloqueada || revision.motivos.indexOf('respuesta_vacia') !== -1 || revision.motivos.indexOf('formato_danado') !== -1;
+  entregar_(config, negocio, ev, emergencia ? marcaEmergencia_(config, ev, revision.enviar) : revision.enviar, nota, hoja, ahoraMs);
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
     avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
   }
   pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
   return plan;
+}
+
+/** En el número de PRUEBA, el mensaje de emergencia (respuesta bloqueada o tope) lleva la marca [EMERGENCIA] para distinguirlo. */
+function marcaEmergencia_(config, ev, texto) {
+  if (config.phoneIdPrueba && ev.phoneNumberId === config.phoneIdPrueba) return '[EMERGENCIA] ' + texto;
+  return texto;
 }
 
 /** El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026). */
@@ -428,7 +435,7 @@ function usarCupoClaude_(config, cliente, ahoraMs) {
   var props = PropertiesService.getScriptProperties();
   var guardado = null;
   try { guardado = JSON.parse(props.getProperty('CUPO_CLAUDE') || 'null'); } catch (err) { guardado = null; }
-  var r = decidirCupo_(guardado, horaColombia_(ahoraMs).ymd, cliente, config.limites);
+  var r = decidirCupo_(guardado, horaColombia_(ahoraMs).ymd, cliente, config.limites, !!config.whatsappArlen && cliente === config.whatsappArlen);
   props.setProperty('CUPO_CLAUDE', JSON.stringify(r.estado));
   return r;
 }
