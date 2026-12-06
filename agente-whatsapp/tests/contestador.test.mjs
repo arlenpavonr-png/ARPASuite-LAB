@@ -749,27 +749,33 @@ test('la pausa por "quiero una persona" se quita sola a los 3 días sin mensajes
   assert.notEqual(gs.planificar_(ev, { ...base, historial: [pausa], ahoraMs: t0 + 3 * DIA }).motivo, 'pausa_persona');
 });
 
-test('fallas: sin consejos técnicos; pide foto o video y pasa el caso a Arlen', () => {
-  for (const t of ['Mi puerta no abre', 'El motor no funciona', 'Se dañó el motor y la puerta quedó trabada', 'Hace un ruido raro al cerrar',
-    'se quedó pegada la puerta', 'el control no responde y no cierra']) {
-    assert.equal(gs.decidirHandoff_(t).motivo, 'falla', t);
-  }
-  for (const t of ['Quiero un motor para puerta corrediza', 'Cuánto vale el Shark 1000', 'Tienen garantía?']) {
-    assert.notEqual(gs.decidirHandoff_(t).motivo, 'falla', t);
-  }
+test('reparación (Arlen, 6-dic): solo motores que instalamos; otros se cambian por uno nuevo; sin consejos técnicos', () => {
+  const s = gs.CEREBRO_AUTOMATISMOS;
+  assert.match(s, /REPARACIONES, FALLAS Y MANTENIMIENTO/);
+  assert.match(s, /Solo revisamos motores que instaló Automatismos ARPA/);
+  assert.match(s, /"¿El motor lo instaló Automatismos ARPA\?"/);
+  assert.match(s, /pida foto o video del motor y de la puerta y responda: "Ya le pasé su caso a Arlen, que le responde lo antes posible\." sin dar ningún precio/);
+  assert.match(s, /"No revisamos ni reparamos motores instalados por otras personas\. Si quiere, le ayudamos a cambiarlo por un motor nuevo\."/);
+  assert.match(s, /siga la venta normal/);
+  assert.match(s, /no sabe quién lo instaló o duda: pase el caso a Arlen/);
+  assert.match(s, /mantenimiento preventivo es solo para clientes con equipo instalado por Automatismos ARPA/);
+  assert.match(s, /NUNCA dé consejos técnicos ni instrucciones de reparación/);
+  assert.doesNotMatch(s, /NO reparamos motores ni puertas/);
+  assert.doesNotMatch(s, /Trae una llave de desbloqueo/);
+  // Ya no hay handoff ni texto fijo por "falla": la conversación la lleva el cerebro (pregunta quién lo instaló).
+  assert.notEqual(gs.decidirHandoff_('Mi puerta no abre').motivo, 'falla');
+  assert.equal(gs.respuestaFija_(NEG, 'falla'), '');
   // Emergencias sigue teniendo prioridad (probado por Arlen el 5-dic).
   assert.equal(gs.decidirHandoff_('Hola. Atienden emergencias? Mi puerta no abre').motivo, 'emergencia');
-  const f = gs.respuestaFija_(NEG, 'falla');
-  assert.match(f, /foto o video de la puerta y del motor/);
-  assert.match(f, /Ya le pasé su caso a Arlen, que le responde lo antes posible\./);
-  assert.doesNotMatch(f, /revis(e|ar) la (energ|luz)|fusible|breaker|llave/i);
-  assert.match(gs.CEREBRO_AUTOMATISMOS, /NUNCA dé consejos técnicos ni instrucciones de reparación/);
-  assert.doesNotMatch(gs.CEREBRO_AUTOMATISMOS, /Trae una llave de desbloqueo/);
   // Red de seguridad: si Claude da un consejo técnico, no sale.
-  for (const t of ['Revise el breaker o los fusibles.', 'Use la llave de desbloqueo para abrirla a mano.', 'Desconecte el motor y vuelva a conectarlo.']) {
-    const r = gs.revisarRespuesta_(NEG, t, { handoff: '' }, 'lo antes posible');
-    assert.equal(r.bloqueada, true, t);
+  for (const x of ['Revise el breaker o los fusibles.', 'Use la llave de desbloqueo para abrirla a mano.', 'Desconecte el motor y vuelva a conectarlo.']) {
+    const r = gs.revisarRespuesta_(NEG, x, { handoff: '' }, 'lo antes posible');
+    assert.equal(r.bloqueada, true, x);
     assert.match(r.enviar, /Le paso su caso a Arlen/);
   }
-  assert.equal(gs.decidirHandoff_('Mi puerta no abre', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
+  // Las respuestas de la regla nueva sí pasan el filtro.
+  for (const x of ['No revisamos ni reparamos motores instalados por otras personas. Si quiere, le ayudamos a cambiarlo por un motor nuevo.',
+    'Ya le pasé su caso a Arlen, que le responde lo antes posible.', 'Le damos la bienvenida a Automatismos ARPA. ¿El motor lo instaló Automatismos ARPA?']) {
+    assert.equal(gs.revisarRespuesta_(NEG, x, { handoff: '' }, 'lo antes posible').bloqueada, false, x);
+  }
 });
