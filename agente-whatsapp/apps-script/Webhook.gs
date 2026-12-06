@@ -198,16 +198,25 @@ function procesarEvento_(ev, config, ahoraMs) {
     avisarArlen_(config, negocio, ev, plan.motivo + ',' + cupo.motivo, vigente, fijo, null, false);
     return plan;
   }
+  // País que dice el cliente distinto al de su número: sin precios (regla de código) y se pasa a Arlen.
+  var paisNum = paisParaNegocio_(negocio, ev);
+  var paisDicho = negocio.usaPais
+    ? paisDichoDistinto_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']), paisNum) : '';
+  if (paisDicho) {
+    plan.sinPrecios = true;
+    if (!plan.handoff) { plan.handoff = 'pais_distinto'; plan.motivo = 'handoff_pais_distinto'; }
+  }
   var sistema = construirSistema_(negocio, {
     fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
     nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto),
-    pais: paisParaNegocio_(negocio, ev)
+    pais: paisNum, paisDistinto: paisDicho
   });
   var mensajes = construirMensajes_(vigente.concat([{ rol: 'cliente', tipo: ev.msgTipo, texto: ev.texto }]),
     CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES);
-  var claude = llamarClaude_(config, sistema, mensajes);
-  var revision = revisarRespuesta_(negocio, claude.texto, plan, horario.cuando);
-  var nota = [plan.motivo].concat(revision.motivos, claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
+  var resp = responderConReintento_(config, negocio, sistema, mensajes, plan, horario.cuando);
+  var claude = resp.claude;
+  var revision = resp.revision;
+  var nota = [plan.motivo].concat(resp.reintento ? ['reintento_json'] : [], revision.motivos, claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
   entregar_(config, negocio, ev, revision.enviar, nota, hoja, ahoraMs);
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
@@ -252,6 +261,27 @@ function entregar_(config, negocio, ev, texto, nota, hoja, ahoraMs) {
   }
   var wamid = enviarWhatsApp_(config, negocio, ev.phoneNumberId, ev.cliente, texto);
   guardarFila_(hoja, negocio, ev.cliente, '', 'asistente', 'text', texto, wamid, nota + (wamid ? '' : ',envio_fallido'), ahoraMs);
+}
+
+/**
+ * Llama a Claude y revisa la respuesta. Si el negocio responde en JSON y el formato llega dañado, reintenta UNA vez
+ * pidiéndole solo el JSON válido; si sigue dañado, sale el mensaje fijo (Gerente General, 6-dic-2026).
+ */
+function responderConReintento_(config, negocio, sistema, mensajes, plan, cuando) {
+  var claude = llamarClaude_(config, sistema, mensajes);
+  var revision = revisarRespuesta_(negocio, claude.texto, plan, cuando);
+  var reintento = false;
+  if (negocio.respuestaJson && !claude.error && revision.motivos.indexOf('formato_danado') !== -1) {
+    reintento = true;
+    registrar_('aviso', 'formato_danado', String(claude.texto || '').slice(0, 400));
+    var extra = { type: 'text', text: 'AVISO: su respuesta anterior no tenía el formato correcto. Responda ahora SOLO con el JSON {"para_cliente":"...","nota_para_arlen":"..."}: JSON válido, comillas dobles y los saltos de línea escritos como \\n. Nada de texto fuera del JSON.' };
+    var segundo = llamarClaude_(config, sistema.concat([extra]), mensajes);
+    var rev2 = revisarRespuesta_(negocio, segundo.texto, plan, cuando);
+    if (rev2.motivos.indexOf('formato_danado') !== -1) registrar_('aviso', 'formato_danado_2', String(segundo.texto || '').slice(0, 400));
+    claude = segundo;
+    revision = rev2;
+  }
+  return { claude: claude, revision: revision, reintento: reintento };
 }
 
 function llamarClaude_(config, sistema, mensajes) {

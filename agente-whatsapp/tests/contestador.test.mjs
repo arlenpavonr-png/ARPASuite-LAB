@@ -1065,3 +1065,53 @@ test('360dialog: el proveedor se elige por número (Meta directo por defecto; 36
   sim.postear(sinClave, sim.texto(sinClave, '573001112233', 'Cliente', 'Hola'));
   assert.equal(sinClave.estado.enviados.length, 0);
 });
+
+// ---------- v37 (6-dic-2026) ----------
+test('v37: país que dice el cliente ≠ indicativo → sin precios (regla de código)', () => {
+  assert.equal(gs.paisDichoDistinto_(['Soy plomero en Quito'], 'Colombia'), 'Ecuador');
+  assert.equal(gs.paisDichoDistinto_(['Trabajo en Lima'], 'Colombia'), 'Perú');
+  assert.equal(gs.paisDichoDistinto_(['Estoy en Monterrey, México'], 'Colombia'), 'México');
+  assert.equal(gs.paisDichoDistinto_(['Soy técnico en Medellín'], 'Colombia'), '');
+  assert.equal(gs.paisDichoDistinto_(['Hola, ¿cuánto vale?'], 'Colombia'), '');
+  const plan = { handoff: 'pais_distinto', sinPrecios: true, motivo: 'handoff_pais_distinto' };
+  const r = gs.revisarRespuesta_(AS, J('[ARLEN] En Ecuador el plan Técnico cuesta USD 59 al año.'), plan, 'hoy');
+  assert.equal(r.bloqueada, true);
+  assert.ok(r.motivos.includes('prohibida_precio_pais_distinto'));
+  assert.ok(/sirve para hacer cotizaciones/.test(r.enviar), 'el mensaje fijo dice para qué sirve la app');
+  const ok = gs.revisarRespuesta_(AS, J('[ARLEN] Con gusto. Arlen le confirma el precio para su país. Pruébela 7 días gratis.'), plan, 'hoy');
+  assert.equal(ok.bloqueada, false);
+  // Sin la bandera, el comportamiento anterior no cambia.
+  const sin = gs.revisarRespuesta_(AS, J('El plan Técnico cuesta $340.000.'), { handoff: '' }, 'hoy');
+  assert.equal(sin.bloqueada, false);
+});
+
+test('v37: prohibido "don", "doña", "amigo", "parcero"', () => {
+  for (const t of ['Claro, don Pedro, con gusto.', 'Hola doña María, ¿cómo le va?', 'Con gusto, amigo.', 'Claro amiga, le ayudo.', 'Listo parcero, le cuento.']) {
+    const r = gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'hoy');
+    assert.equal(r.bloqueada, true, t);
+    assert.ok(r.motivos.includes('prohibida_trato_informal'), t);
+  }
+  const bien = gs.revisarRespuesta_(AS, J('Con gusto, ¿a qué se dedica usted?'), { handoff: '' }, 'hoy');
+  assert.equal(bien.bloqueada, false);
+});
+
+test('v37: JSON con saltos de línea reales se repara; el dañado de verdad no', () => {
+  const raw = '{"para_cliente": "Hola\nsegunda línea", "nota_para_arlen": ""}';
+  const s = gs.separarRespuesta_(raw);
+  assert.equal(s.ok, true);
+  assert.equal(s.paraCliente, 'Hola\nsegunda línea');
+  assert.equal(gs.separarRespuesta_('{"para_cliente": "Hola", "nota_para_arlen": "x"').ok, false);
+});
+
+test('v37: reintento de 1 vez si el JSON se rompe (flujo completo)', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const respuestas = ['texto suelto sin JSON', J('Con gusto. ARPA Suite le hace cotizaciones con su logo desde el celular.')];
+  let n = 0;
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: respuestas[Math.min(n++, 1)] }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA });
+  ent.estado.reloj = Date.UTC(2026, 11, 7, 15);
+  sim.postear(ent, sim.texto(ent, '573001112233', 'Cliente', 'Hola, ¿qué hace ARPA Suite?'));
+  assert.equal(ent.estado.llamadasClaude.length, 2, 'un solo reintento');
+  const env = ent.estado.enviados.map((m) => m.texto).join('|');
+  assert.ok(/cotizaciones con su logo/.test(env));
+});

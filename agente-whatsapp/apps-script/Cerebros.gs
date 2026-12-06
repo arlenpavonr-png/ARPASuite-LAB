@@ -160,6 +160,7 @@ function cerebroArpaSuite_() {
   '- A Arlen nómbrelo siempre como "Arlen": nunca use "ella" ni "él" para referirse a él (diga "se lo confirma Arlen", no "se lo confirma ella").',
   '',
   'CÓMO ESCRIBE',
+  '- NUNCA use "don", "doña", "amigo", "amiga" ni "parcero": trate de usted a secas y use el nombre solo si el cliente lo dio.',
   '- Siempre de USTED (nunca tutee: nada de "tú", "tienes", "puedes", "quieres", "te", "tu"). Español neutro, cercano y directo, como alguien que conoce el trabajo en campo. Sin palabras muy de un solo país.',
   '- Mensajes cortos: 2 a 4 líneas. Una sola pregunta por mensaje.',
   '- Texto simple de WhatsApp: sin títulos, sin tablas, sin asteriscos ni markdown. Como máximo un emoji por mensaje.',
@@ -265,8 +266,9 @@ function cerebroArpaSuite_() {
 
 /** Respaldo del 301 cuando algo falla o la respuesta trae un precio no permitido (de usted). */
 function mensajeHandoffArpaSuite_(cuando) {
-  return 'Gracias por escribirnos. Le paso su caso a Arlen, que le responde ' + cuando +
-    '. Mientras tanto puede probar ARPA Suite: 7 días gratis, sin tarjeta, dando clic en ' + linkPruebaArpaSuite_();
+  return 'Gracias por escribirnos. ARPA Suite le sirve para hacer cotizaciones y formatos de servicio con su logo, desde el celular, en PDF listo para enviar por WhatsApp. ' +
+    'Le paso su caso a Arlen, que le responde ' + cuando +
+    '. Mientras tanto puede probarla: 7 días gratis, sin tarjeta, dando clic en ' + linkPruebaArpaSuite_();
 }
 
 var NEGOCIOS = {
@@ -335,7 +337,7 @@ var NEGOCIOS = {
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
     respuestaJson: true,
-    palabrasProhibidas: [/dice estar en|dice que est[aá] en|(^|\n)cliente (electricista|t[eé]cnico|que)|este cliente|seg[uú]n el sistema|el sistema (dice|indica|detect)|su n[uú]mero (es|parece|tiene)|el indicativo/i, /(^|[.!?\n])(?![^.!?\n]*\b(no|sin|ni|tampoco|nunca)\b)[^.!?\n]*(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
+    palabrasProhibidas: [/\b(don|do\u00f1a|dona|amig[oa]s?|parcer[oa]s?|parce)\b/i, /dice estar en|dice que est[aá] en|(^|\n)cliente (electricista|t[eé]cnico|que)|este cliente|seg[uú]n el sistema|el sistema (dice|indica|detect)|su n[uú]mero (es|parece|tiene)|el indicativo/i, /(^|[.!?\n])(?![^.!?\n]*\b(no|sin|ni|tampoco|nunca)\b)[^.!?\n]*(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
       /(solo|sola|autom[aá]ticamente)[^.]{0,30}(escribe|avisa|manda|env[ií]a)[^.]{0,20}(al|a su|a sus) cliente/i, /(no|sin) (funciona|sirve|trabaja)[^.]{0,30}sin internet|necesita internet (siempre|para todo)/i],
     // Habla en dólares (los demás negocios bloquean cualquier mención de USD).
     permiteUsd: true,
