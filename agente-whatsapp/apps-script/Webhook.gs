@@ -77,6 +77,27 @@ function negocioPorPhoneId_(phoneNumberId, config) {
 
 function procesarEvento_(ev, config, ahoraMs) {
   var negocio = negocioPorPhoneId_(ev.phoneNumberId, config);
+  // Número de PRUEBA de Meta: Arlen elige con #arpasuite / #automatismos quién contesta (6-dic-2026).
+  var modo = null;
+  if (negocio && ev.tipo !== 'eco') {
+    var cambio = ordenCambiarModo_(ev, config.whatsappArlen, config.phoneIdPrueba);
+    if (cambio && !cambio.paisInvalido) {
+      var elegido = NEGOCIOS[cambio.negocio];
+      if (elegido && elegido.activo) {
+        PropertiesService.getScriptProperties().setProperty('MODO_PRUEBA',
+          cambio.negocio === 'automatismos' ? '' : cambio.negocio + '|' + cambio.pais);
+        modo = { negocio: cambio.negocio, pais: cambio.pais, orden: true };
+      }
+    } else if (cambio) {
+      modo = { negocio: negocio.clave, pais: '', orden: true, paisInvalido: true };
+    } else if (config.phoneIdPrueba && String(ev.phoneNumberId) === config.phoneIdPrueba &&
+        config.whatsappArlen && String(ev.cliente) === config.whatsappArlen) {
+      var guardado = leerModoPrueba_(prop_('MODO_PRUEBA'), NEGOCIOS);
+      if (guardado) modo = { negocio: guardado.negocio, pais: guardado.pais, orden: false };
+    }
+    if (modo && NEGOCIOS[modo.negocio]) negocio = NEGOCIOS[modo.negocio];
+    if (modo) ev.paisPrueba = modo.pais;
+  }
   var hoja = hojaConversaciones_(config);
   var historial = negocio ? leerHistorial_(hoja, negocio.clave, ev.cliente) : [];
   var cache = CacheService.getScriptCache();
@@ -90,6 +111,23 @@ function procesarEvento_(ev, config, ahoraMs) {
     return plan;
   }
   if (ev.wamid) cache.put('w_' + ev.wamid, '1', 21600);
+
+  // "#arpasuite" / "#automatismos": se confirma y no se manda a Claude. La fila es del sistema (no entra al historial de Claude).
+  if (modo && modo.orden) {
+    var textoModo = modo.paisInvalido
+      ? 'No reconocí ese país. Use #arpasuite mx, pe, co, ec, cl o usa (sin país es México).'
+      : (modo.negocio === 'arpasuite'
+        ? 'Modo prueba: ahora contesta el Asistente ARPA Suite, con un cliente simulado de ' + modo.pais +
+          '. Escriba #automatismos para volver y #reset para empezar la conversación de nuevo.'
+        : 'Modo prueba: vuelve a contestar el robot de Automatismos.');
+    guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'sistema', 'orden', ev.texto, ev.wamid, 'orden_modo', ev.timestampMs || ahoraMs);
+    if (config.borrador) {
+      avisarWhatsAppArlen_(config, negocio, ev, textoModo, null);
+    } else {
+      enviarWhatsApp_(config, negocio, ev.phoneNumberId, ev.cliente, textoModo);
+    }
+    return { accion: 'registrar', motivo: 'orden_modo' };
+  }
 
   // Arlen escribe "#robot on" desde su número: se quita la pausa de ese chat sin tocar el código (4-dic-2026).
   var orden = negocio && ev.tipo !== 'eco' ? ordenReactivar_(ev, config.whatsappArlen) : null;
@@ -163,7 +201,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   var sistema = construirSistema_(negocio, {
     fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
     nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto),
-    pais: negocio.usaPais ? paisPorNumero_(ev.cliente) : ''
+    pais: paisParaNegocio_(negocio, ev)
   });
   var mensajes = construirMensajes_(vigente.concat([{ rol: 'cliente', tipo: ev.msgTipo, texto: ev.texto }]),
     CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES);

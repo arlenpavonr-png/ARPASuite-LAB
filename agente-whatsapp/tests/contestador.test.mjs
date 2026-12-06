@@ -724,6 +724,58 @@ test('"#reset" desde el número de Arlen borra pausa e historial y confirma', as
   assert.ok(!cuerpo.includes('Quiero hablar con una persona'));
 });
 
+test('"#arpasuite" / "#automatismos": solo en el número de prueba y solo desde el número de Arlen', async () => {
+  const A = '573003208557';
+  const P = '100000000000001';
+  const o = (texto, cliente = A, phoneNumberId = P) => gs.ordenCambiarModo_({ cliente, texto, phoneNumberId }, A, P);
+  assert.deepEqual({ ...o('#arpasuite') }, { negocio: 'arpasuite', pais: 'México', paisInvalido: false });
+  assert.deepEqual({ ...o(' #ARPASuite Peru ') }, { negocio: 'arpasuite', pais: 'Perú', paisInvalido: false });
+  assert.deepEqual({ ...o('#arpasuite co') }, { negocio: 'arpasuite', pais: 'Colombia', paisInvalido: false });
+  assert.equal(o('#arpasuite narnia').paisInvalido, true);
+  assert.deepEqual({ ...o('#automatismos') }, { negocio: 'automatismos', pais: '', paisInvalido: false });
+  assert.equal(o('hola #arpasuite'), null);
+  assert.equal(o('#arpasuite', '573009998877'), null, 'solo desde el número de Arlen');
+  assert.equal(o('#arpasuite', A, '999'), null, 'nunca en un número que no es el de prueba');
+  assert.equal(gs.ordenCambiarModo_({ cliente: A, texto: '#arpasuite', phoneNumberId: P }, A, ''), null, 'sin PHONE_ID_PRUEBA no hay cambio');
+  assert.equal(gs.leerModoPrueba_('arpasuite|México', gs.NEGOCIOS).negocio, 'arpasuite');
+  assert.equal(gs.leerModoPrueba_('', gs.NEGOCIOS), null);
+  assert.equal(gs.leerModoPrueba_('inventado|México', gs.NEGOCIOS), null);
+
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI', PHONE_ID_PRUEBA: P });
+  const sistemaDe = (i) => JSON.stringify(ent.estado.llamadasClaude[i].body.system);
+  const dice = (txt) => { ent.estado.reloj += 60000; sim.postear(ent, sim.texto(ent, A, 'Arlen', txt)); };
+  dice('Hola, tengo una puerta corrediza');
+  assert.equal(ent.estado.llamadasClaude.length, 1);
+  assert.ok(sistemaDe(0).includes('Automatismos'), 'por defecto contesta Automatismos');
+  dice('#arpasuite');
+  assert.equal(ent.estado.llamadasClaude.length, 1, 'la orden no va a Claude');
+  assert.ok(JSON.stringify(ent.estado).includes('Asistente ARPA Suite, con un cliente simulado de México'));
+  dice('Hola, soy técnico de aires en Monterrey, ¿cuánto cuesta?');
+  assert.equal(ent.estado.llamadasClaude.length, 2);
+  assert.ok(sistemaDe(1).includes('Asistente ARPA Suite'));
+  assert.ok(sistemaDe(1).includes('México') && sistemaDe(1).includes('pesos mexicanos'));
+  assert.ok(!JSON.stringify(ent.estado.llamadasClaude[1].body.messages).includes('#arpasuite'), 'la orden no entra al historial de Claude');
+  assert.ok(!JSON.stringify(ent.estado.llamadasClaude[1].body.messages).includes('puerta corrediza'), 'cada negocio tiene su historial');
+  // Otro cliente que escribe al mismo número NO cambia de negocio.
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, '573001112233', 'Cliente', 'Hola, quiero un motor para mi portón'));
+  assert.ok(sistemaDe(2).includes('Automatismos'));
+  dice('#arpasuite usa');
+  dice('Hi, how much is it?');
+  assert.ok(sistemaDe(3).includes('Estados Unidos'));
+  dice('#automatismos');
+  assert.ok(JSON.stringify(ent.estado).includes('vuelve a contestar el robot de Automatismos'));
+  dice('Hola de nuevo');
+  assert.ok(sistemaDe(4).includes('Automatismos'));
+  dice('#arpasuite narnia');
+  assert.ok(JSON.stringify(ent.estado).includes('No reconocí ese país'));
+  // Sin PHONE_ID_PRUEBA configurado, "#arpasuite" no cambia nada.
+  const ent2 = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI' });
+  sim.postear(ent2, sim.texto(ent2, A, 'Arlen', '#arpasuite'));
+  assert.equal(ent2.estado.props.MODO_PRUEBA, undefined);
+});
+
 test('la pausa por "quiero una persona" se quita sola a los 3 días sin mensajes de Arlen; si Arlen escribe, reinicia el contador', () => {
   const DIA = 24 * 3600 * 1000;
   const t0 = Date.UTC(2026, 11, 1, 15, 0, 0);

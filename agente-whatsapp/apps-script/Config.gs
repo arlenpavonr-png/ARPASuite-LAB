@@ -23,7 +23,11 @@
  *   PERMITIR_SIN_RELAY      SI / NO. Con NO (por defecto) solo acepta mensajes que traen RELAY_TOKEN.
  *   PHONE_ID_AUTOMATISMOS   phone_number_id de Meta del 300 568 3914.
  *   PHONE_ID_ARPASUITE      phone_number_id de Meta del 301 609 2542 (cuando se active).
- *   LINK_PRUEBA_ARPASUITE   Link de la prueba gratis de la app (el ?start=1 de producción). Sin él, se manda la página principal.
+ *   PHONE_ID_PRUEBA         phone_number_id del número de PRUEBA de Meta (+1 555 150 2074). Solo en ese número, y solo
+ *                           desde WHATSAPP_ARLEN, "#arpasuite [mx|pe|co|ec|cl|usa]" hace que conteste el Asistente ARPA Suite
+ *                           y "#automatismos" vuelve al de Automatismos. Nunca afecta a un número real (6-dic-2026).
+ *   MODO_PRUEBA             Lo escribe el contestador (no tocar): el modo elegido con #arpasuite / #automatismos.
+ *   LINK_PRUEBA_ARPASUITE  Link de la prueba gratis de la app (el ?start=1 de producción). Sin él, se manda la página principal.
  *   CORREO_ARLEN            Correo donde llegan los avisos de "pasar a Arlen".
  *   WHATSAPP_ARLEN          WhatsApp personal de Arlen con el 57 (ej. 573003208557). Los avisos y borradores le
  *                           llegan también por WhatsApp desde el número del robot (Arlen, 4-dic-2026). Sin él, solo correo.
@@ -93,6 +97,7 @@ function leerConfig_() {
       automatismos: prop_('PHONE_ID_AUTOMATISMOS'),
       arpasuite: prop_('PHONE_ID_ARPASUITE')
     },
+    phoneIdPrueba: prop_('PHONE_ID_PRUEBA'),
     sheetId: prop_('SHEET_ID_CONTESTADOR'),
     tableroSheetId: prop_('TABLERO_SHEET_ID'),
     limites: {
