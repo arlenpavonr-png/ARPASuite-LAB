@@ -744,21 +744,22 @@ test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distin
   assert.match(gs.lineaPais_('Colombia'), /OTRO país/);
 });
 
-test('ARPA Suite (manual.html): internet, sin link de pago ni avisos de mantenimiento, 2 dispositivos', () => {
+test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos al cliente, 2 dispositivos', () => {
   const c = gs.cerebroArpaSuite_();
   assert.match(c, /puede crear formatos y cotizaciones SIN internet/);
   assert.match(c, /NUNCA diga que no funciona sin internet/);
   assert.doesNotMatch(c, /Necesita internet\./);
   assert.match(c, /NO tiene link de pago/);
-  assert.match(c, /NO tiene avisos ni recordatorios de mantenimiento/);
+  assert.match(c, /NO le escribe sola al cliente/);
+  assert.match(c, /le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque/);
   assert.match(c, /hasta 2 dispositivos. Si necesita más, pase el caso a Arlen/);
   assert.match(c, /REGLA DE ORO SOBRE LA APP/);
-  assert.doesNotMatch(c, /aviso de mantenimiento, respaldo|Link de pago y QR/);
+  assert.doesNotMatch(c, /NO tiene avisos ni recordatorios|NUNCA diga que la app "le avisa/);
   const AS = gs.NEGOCIOS.arpasuite;
-  for (const t of ['Tiene link de pago en la cotización', 'La app le avisa cuándo toca un mantenimiento', 'Le mando un enlace de pago', 'Recibe avisos de mantenimiento', 'La app no funciona sin internet']) {
+  for (const t of ['Tiene link de pago en la cotización', 'La app le escribe sola a su cliente cuando toca el mantenimiento', 'Le mando un enlace de pago', 'La app avisa automáticamente a sus clientes', 'La app no funciona sin internet']) {
     assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, true, t);
   }
-  for (const t of ['Sí, puede crear cotizaciones sin internet; solo la necesita para activar la licencia.', 'Aquí está el enlace de compra de Gumroad: https://arpatech.gumroad.com/l/vdfeuq',
+  for (const t of ['La app le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque.', 'Sí, puede crear cotizaciones sin internet; solo la necesita para activar la licencia.', 'Aquí está el enlace de compra de Gumroad: https://arpatech.gumroad.com/l/vdfeuq',
     'Se puede activar en hasta 2 dispositivos.', 'La cuenta de cobro trae los datos de su banco.']) {
     assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, false, t);
   }
@@ -774,7 +775,8 @@ test('ARPA Suite: fuentes válidas (código de la app y página de venta); firma
   assert.match(c, /Respaldo en la nube: con la licencia de pago/);
   assert.doesNotMatch(c, /exportar el historial a CSV antes|exportar a CSV para respaldo|está "próximamente": recomiende/);
   assert.match(c, /ni recomiende exportar a CSV/);
-  assert.doesNotMatch(c, /según el manual|vienen del manual/);
+  assert.doesNotMatch(c, /según el manual|vienen del manual|código de la app\)/);
+  assert.match(c, /PRODUCCIÓN/);
   const AS = gs.NEGOCIOS.arpasuite;
   for (const t of ['El cliente firma con el dedo en la pantalla y la firma sale en el PDF.', 'Puede agregar fotos de antes y después del trabajo.',
     'La app se usa en español y en inglés.', 'Con su licencia, sus datos se respaldan solos en la nube.']) {

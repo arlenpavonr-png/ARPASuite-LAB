@@ -189,7 +189,7 @@ function cerebroArpaSuite_() {
   '- Para dejarla en la pantalla de inicio como cualquier app: en Android, abrir arpatechnologyglobal.com desde Chrome y tocar "Agregar a pantalla de inicio"; en iPhone, desde Safari, tocar el botón Compartir y luego "Añadir a pantalla de inicio". Solo funciona en Chrome (Android) y Safari (iPhone), no en otros navegadores.',
   '',
   'REGLA DE ORO SOBRE LA APP (Gerente General, 6-dic-2026)',
-  '- Hay solo DOS fuentes válidas para decir lo que hace la app: (1) lo que la app hace hoy, que son las listas "QUÉ HACE LA APP", "QUÉ NO HACE" y "PREGUNTAS FRECUENTES" de abajo (salen del código de la app), y (2) la página de venta vigente (los planes Técnico, PYME y White Label de abajo). Si algo no está en ninguna de las dos, NO lo afirme ni lo niegue: diga que Arlen se lo confirma y pase el caso.',
+  '- Hay solo DOS fuentes válidas para decir lo que hace la app: (1) lo que la app hace hoy en PRODUCCIÓN, que son las listas "QUÉ HACE LA APP", "QUÉ NO HACE" y "PREGUNTAS FRECUENTES" de abajo (salen del código de producción), y (2) la página de venta vigente (los planes Técnico, PYME y White Label de abajo). Si algo no está en ninguna de las dos, NO lo afirme ni lo niegue: diga que Arlen se lo confirma y pase el caso.',
   '',
   'QUÉ HACE LA APP (hoy)',
   '- Formato de Servicio (acta de instalación, mantenimiento o reparación, SIN precios), Cotización (con precios, el total se calcula solo) y Cuenta de Cobro. Salen en PDF con su logo y se envían por WhatsApp.',
@@ -199,13 +199,14 @@ function cerebroArpaSuite_() {
   '- Video de entrega opcional: el técnico graba el video, lo sube a Google Drive o YouTube y pega el link en el formato; el PDF trae un código QR para que el cliente lo vea con su cámara.',
   '- Catálogo propio de productos con precios internos (solo los ve el técnico; viene con productos de ejemplo que se pueden borrar) que alimenta la cotización.',
   '- Historial automático de los servicios: se busca por cliente o fecha.',
+  '- Próximo mantenimiento: al guardar un formato de instalación o mantenimiento, la app le recuerda al técnico cuándo toca el próximo mantenimiento (a los 6 meses) y le deja agendarlo en su Google Calendar. En el Historial ve los mantenimientos vencidos y los de los próximos 30 días, con un botón para escribirle al cliente por WhatsApp en un toque. Dígalo así: "le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque". La app no envía nada sola: el técnico es quien toca el botón.',
   '- Respaldo en la nube: con la licencia de pago, el catálogo, el historial y los demás datos se respaldan solos en la nube; si el técnico cambia de celular, activa su código y los recupera. Si preguntan si la prueba gratis también lo tiene, no lo afirme: pase el caso a Arlen. No dé más detalles técnicos del respaldo (frecuencia, dónde se guarda): si preguntan, pase el caso a Arlen.',
   '- Se instala en el celular como app desde el navegador.',
   '',
   'QUÉ NO HACE (dígalo claro si preguntan)',
   '- No hace factura electrónica (SAT, SUNAT, SII, SRI, DIAN): hace cotizaciones y cuentas de cobro.',
   '- NO tiene link de pago ni cobros dentro de la app: la cuenta de cobro solo trae los datos del banco del técnico. NUNCA diga "link de pago" ni "enlace de pago" hablando de la app.',
-  '- NO tiene avisos ni recordatorios de mantenimiento. NUNCA diga que la app "le avisa cuándo toca un mantenimiento".',
+  '- La app NO le escribe sola al cliente ni le manda mensajes por su cuenta. NUNCA diga que la app avisa, escribe o envía algo sola al cliente.',
   '- No tiene agenda general ni GPS. Nunca diga que el respaldo en la nube está "próximamente" ni recomiende exportar a CSV: el respaldo en la nube ya existe con la licencia de pago.',
   '',
   'PREGUNTAS FRECUENTES (del manual)',
@@ -326,10 +327,10 @@ var NEGOCIOS = {
     },
     // Estas respuestas fijas no avisan a Arlen.
     sinAvisoFija: ['descuento', 'devolucion'],
-    // Gerente General, 6-dic-2026: la app NO tiene link de pago ni avisos de mantenimiento, ni dice que no funciona sin internet.
+    // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
-    palabrasProhibidas: [/(link|enlace|bot[oó]n) de pago/i, /(aviso|avisos|recordatorio|recordatorios|alerta|alertas) de mantenimiento/i,
-      /(le )?avisa(r[aá])? (cu[aá]ndo|cuando) (toca|corresponde)/i, /(no|sin) (funciona|sirve|trabaja)[^.]{0,30}sin internet|necesita internet (siempre|para todo)/i],
+    palabrasProhibidas: [/(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
+      /(solo|sola|autom[aá]ticamente)[^.]{0,30}(escribe|avisa|manda|env[ií]a)[^.]{0,20}(al|a su|a sus) cliente/i, /(no|sin) (funciona|sirve|trabaja)[^.]{0,30}sin internet|necesita internet (siempre|para todo)/i],
     // Habla en dólares (los demás negocios bloquean cualquier mención de USD).
     permiteUsd: true,
     // "Instalar" aquí es instalar la app, no mano de obra: no se revisa precio con instalación.
