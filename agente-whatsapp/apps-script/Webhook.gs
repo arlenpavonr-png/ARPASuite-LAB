@@ -96,7 +96,6 @@ function procesarEvento_(ev, config, ahoraMs) {
       if (guardado) modo = { negocio: guardado.negocio, pais: guardado.pais, orden: false };
     }
     if (modo && NEGOCIOS[modo.negocio]) negocio = NEGOCIOS[modo.negocio];
-    if (modo) ev.paisPrueba = modo.pais;
   }
   var hoja = hojaConversaciones_(config);
   var historial = negocio ? leerHistorial_(hoja, negocio.clave, ev.cliente) : [];
@@ -117,8 +116,7 @@ function procesarEvento_(ev, config, ahoraMs) {
     var textoModo = modo.paisInvalido
       ? 'No reconocí ese país. Use #arpasuite mx, pe, co, ec, cl o usa (sin país es México).'
       : (modo.negocio === 'arpasuite'
-        ? 'Modo prueba: ahora contesta el Asistente ARPA Suite, con un cliente simulado de ' + modo.pais +
-          '. Escriba #automatismos para volver y #reset para empezar la conversación de nuevo.'
+        ? 'Modo prueba: ahora contesta el Asistente ARPA Suite (el país sale de su número). Escriba #automatismos para volver y #reset para empezar la conversación de nuevo.'
         : 'Modo prueba: vuelve a contestar el robot de Automatismos.');
     guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'sistema', 'orden', ev.texto, ev.wamid, 'orden_modo', ev.timestampMs || ahoraMs);
     if (config.borrador) {
