@@ -184,11 +184,27 @@ test('intermediario: reenvía a Apps Script con relay_token', async () => {
   assert.equal(llamadas[0].opts.redirect, 'follow');
 });
 
-test('regla precio fijo, sin rebajas (Arlen 7-nov): está en el cerebro y pasa a Arlen si insiste', () => {
+test('descuentos: ni afirmar ni negar; "Eso se lo confirma Arlen directamente; ya le pasé su caso." y sin distribuidor/proveedor/lista oficial', () => {
   const c = NEG.cerebro;
   const s = Array.isArray(c) ? c.join(' ') : String(c);
-  assert.match(s, /no manejamos rebajas/);
-  assert.match(s, /insiste en un descuento/);
+  assert.match(s, /NO afirme que hay descuentos ni que no los hay/);
+  assert.match(s, /NUNCA mencione distribuidor, proveedor ni "lista oficial"/);
+  assert.doesNotMatch(s, /no manejamos rebajas/);
+  assert.doesNotMatch(s, /son los de la lista oficial del distribuidor/);
+  for (const t of ['¿Me hace un descuento?', 'Me pueden hacer una rebaja', 'Cuál es el último precio', 'Cuál es el mejor precio?']) {
+    assert.equal(gs.decidirHandoff_(t).motivo, 'descuento', t);
+  }
+  assert.notEqual(gs.decidirHandoff_('¿La visita se descuenta si compro?').motivo, 'descuento');
+  assert.equal(gs.respuestaFija_(NEG, 'descuento'), 'Eso se lo confirma Arlen directamente; ya le pasé su caso.');
+  for (const t of ['Nuestros precios son los de la lista oficial del distribuidor y no manejamos rebajas.', 'Se lo consulto a nuestro proveedor.',
+    '¡Bienvenido a Automatismos ARPA!']) {
+    const r = gs.revisarRespuesta_(NEG, t, { handoff: '' }, 'lo antes posible');
+    assert.equal(r.bloqueada, true, t);
+  }
+  assert.equal(gs.revisarRespuesta_(NEG, 'Le damos la bienvenida a Automatismos ARPA. ¿Qué tipo de puerta desea automatizar?', { handoff: '' }, 'lo antes posible').bloqueada, false);
+  assert.match(s, /Le damos la bienvenida a Automatismos ARPA/);
+  // ARPA Suite no usa esta regla (su cerebro maneja el descuento una vez y luego pasa a Arlen).
+  assert.equal(gs.decidirHandoff_('¿Me hace un descuento?', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
 });
 
 // ── ARPA Suite (301 609 2542), Arlen 9-nov-2026 ──
