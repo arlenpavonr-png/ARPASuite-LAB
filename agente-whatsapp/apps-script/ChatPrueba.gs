@@ -71,6 +71,8 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var notas = [];
   if (revision.bloqueada) notas.push('El filtro frenó un precio no permitido; se envió el mensaje de respaldo.');
   if (revision.handoff) notas.push('A Arlen le llegaría un correo para que tome el caso.');
+  if (revision.nota) notas.push('Nota para Arlen (el cliente NO la ve): ' + revision.nota);
+  if (revision.motivos && revision.motivos.indexOf('formato_danado') !== -1) notas.push('La respuesta de Claude llegó con el formato dañado; no se envió.');
   if (claude.error) notas.push('No hubo respuesta de Claude (revise la hoja Registro).');
   return { texto: revision.enviar, nota: notas.join(' ') };
 }

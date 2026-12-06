@@ -8,6 +8,8 @@ import { firmaValida, reenviar } from '../intermediario-cloudflare/worker.js';
 
 const { gs } = crearEntorno({ silencioso: true });
 const NEG = gs.NEGOCIOS.automatismos;
+// ARPA Suite responde en 2 campos (JSON): así lo arma Claude.
+const J = (txt, nota = '') => JSON.stringify({ para_cliente: txt, nota_para_arlen: nota });
 const COL = (y, m, d, h, min = 0) => Date.UTC(y, m - 1, d, h + 5, min); // hora Colombia → ms UTC
 
 test('filtro de precios: deja pasar solo los de la ficha', () => {
@@ -302,12 +304,12 @@ test('ARPA Suite: persona = respuesta fija de usted y pausa; nunca "él"/"ella"'
 });
 
 test('ARPA Suite: respaldo y acuse de usted', () => {
-  const rev = gs.revisarRespuesta_(AS, 'Hoy te la dejo en 59 USD.', { handoff: '' }, 'mañana a las 8 a. m.');
+  const rev = gs.revisarRespuesta_(AS, J('Hoy te la dejo en 59 USD.'), { handoff: '' }, 'mañana a las 8 a. m.');
   assert.equal(rev.bloqueada, true);
   assert.match(rev.enviar, /Le paso su caso a Arlen/);
   assert.match(rev.enviar, /7 días gratis, sin tarjeta, dando clic en/);
   assert.equal(gs.tieneTuteo_(rev.enviar), false);
-  const ok = gs.revisarRespuesta_(AS, '[ARLEN] Listo, para el pago le aviso a Arlen.', { handoff: 'compra' }, 'hoy');
+  const ok = gs.revisarRespuesta_(AS, J('[ARLEN] Listo, para el pago le aviso a Arlen.'), { handoff: 'compra' }, 'hoy');
   assert.equal(ok.handoff, true);
   assert.equal(ok.bloqueada, false);
   assert.equal(gs.textoAcuse_(AS, 'image', 'hoy'), 'Recibimos su foto, gracias. Arlen le responde hoy.');
@@ -758,11 +760,11 @@ test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos a
   assert.doesNotMatch(c, /NO tiene avisos ni recordatorios|NUNCA diga que la app "le avisa/);
   const AS = gs.NEGOCIOS.arpasuite;
   for (const t of ['Tiene link de pago en la cotización', 'La app le escribe sola a su cliente cuando toca el mantenimiento', 'Le mando un enlace de pago', 'La app avisa automáticamente a sus clientes', 'La app no funciona sin internet']) {
-    assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, true, t);
+    assert.equal(gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible').bloqueada, true, t);
   }
   for (const t of ['La app le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque.', 'Sí, puede crear cotizaciones sin internet; solo la necesita para activar la licencia.', 'Aquí está el enlace de compra de Gumroad: https://arpatech.gumroad.com/l/vdfeuq',
     'Se puede activar en hasta 2 dispositivos.', 'La cuenta de cobro trae los datos de su banco.']) {
-    assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, false, t);
+    assert.equal(gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible').bloqueada, false, t);
   }
 });
 
@@ -781,7 +783,7 @@ test('ARPA Suite: fuentes válidas (código de la app y página de venta); firma
   const AS = gs.NEGOCIOS.arpasuite;
   for (const t of ['El cliente firma con el dedo en la pantalla y la firma sale en el PDF.', 'Puede agregar fotos de antes y después del trabajo.',
     'La app se usa en español y en inglés.', 'Con su licencia, sus datos se respaldan solos en la nube.']) {
-    assert.equal(gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada, false, t);
+    assert.equal(gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible').bloqueada, false, t);
   }
 });
 
@@ -795,12 +797,12 @@ test('ARPA Suite: "¿tiene link de pago?" tiene respuesta fija sin avisar a Arle
   }
   assert.ok(AS.sinAvisoFija.includes('link_pago'));
   assert.notEqual(gs.decidirHandoff_('Quiero comprar el plan Técnico', { reglas, pais: 'Colombia' }).motivo, 'link_pago');
-  const ok = (t) => gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible').bloqueada;
+  const ok = (t) => gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible').bloqueada;
   assert.equal(ok('Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios para que su cliente le pague.'), false);
   assert.equal(ok('La app no tiene enlace de pago, pero sí datos bancarios.'), false);
   assert.equal(ok('Sí, la app trae link de pago en la cotización.'), true);
   assert.equal(ok('Hola. Tiene un botón de pago para sus clientes.'), true);
-  const r = gs.revisarRespuesta_(AS, 'Sí, tiene link de pago.', { handoff: '' }, 'lo antes posible');
+  const r = gs.revisarRespuesta_(AS, J('Sí, tiene link de pago.'), { handoff: '' }, 'lo antes posible');
   assert.deepEqual([...r.motivos], ['prohibida_link_pago']);
   const m = gs.motivoLegible_('normal,' + r.motivos[0]);
   assert.doesNotMatch(m, /IVA/);
@@ -829,7 +831,7 @@ test('ARPA Suite v34: Excel y 2 celulares con respuesta fija sin avisar; el clie
   const c = gs.cerebroArpaSuite_();
   assert.match(c, /SOLO pase el caso si pide MÁS de 2/);
   assert.match(c, /NUNCA diga "este cliente", "según el sistema" ni de qué país es su número/);
-  const bloq = (t) => gs.revisarRespuesta_(AS, t, { handoff: '' }, 'lo antes posible');
+  const bloq = (t) => gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible');
   for (const t of ['Este cliente dice estar en Lima, pero según el sistema su número es de Colombia.', 'Según el sistema usted es de Colombia.', 'Su número es de México, ¿verdad?', 'El indicativo es de Perú.']) {
     const r = bloq(t);
     assert.equal(r.bloqueada, true, t);
@@ -841,6 +843,43 @@ test('ARPA Suite v34: Excel y 2 celulares con respuesta fija sin avisar; el clie
   assert.equal(gs.codigoPaisDistinto_(['hola'], 'Colombia'), '');
   assert.equal(gs.motivoLegible_('normal,pais_dice_Perú_numero_Colombia'), 'dice estar en Perú, pero su número es de Colombia');
   assert.match(gs.motivoLegible_('handoff_excel,respuesta_fija'), /Excel/);
+});
+
+test('ARPA Suite v35: respuesta en 2 campos; al cliente solo "para_cliente"; formato dañado = mensaje fijo; segunda barrera', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  assert.equal(AS.respuestaJson, true);
+  assert.equal(gs.NEGOCIOS.automatismos.respuestaJson, undefined);
+  const ok = gs.separarRespuesta_(JSON.stringify({ para_cliente: '[ARLEN] Hola, le pasamos su caso.', nota_para_arlen: 'Dice estar en Lima' }));
+  assert.equal(ok.ok, true);
+  assert.equal(ok.nota, 'Dice estar en Lima');
+  const r = gs.revisarRespuesta_(AS, JSON.stringify({ para_cliente: '[ARLEN] Con gusto, Arlen le confirma el precio.', nota_para_arlen: 'Cliente que dice estar en Lima (Perú); pregunta precio para Perú.' }), { handoff: '' }, 'lo antes posible');
+  assert.equal(r.bloqueada, false);
+  assert.equal(r.handoff, true);
+  assert.doesNotMatch(r.enviar, /Lima|Perú|Cliente que/);
+  assert.match(r.nota, /Lima \(Perú\)/);
+  assert.equal(gs.separarRespuesta_('```json\n{"para_cliente":"Hola","nota_para_arlen":""}\n```').ok, true);
+  for (const roto of ['', 'Hola, con gusto.', '{"para_cliente":"Hola"', 'Hola {"para_cliente":"Hola"}', '{"para_cliente":"","nota_para_arlen":"x"}', '{"para_cliente":"Hola","otra":"x"}',
+    '{"para_cliente":"{\\"para_cliente\\":\\"x\\"}"}', '{"nota_para_arlen":"solo nota"}', '{"para_cliente":"Hola","nota_para_arlen":5}', '["Hola"]', '{"para_cliente":"Hola"} y esto otro']) {
+    assert.equal(gs.separarRespuesta_(roto).ok, false, roto);
+    const rv = gs.revisarRespuesta_(AS, roto, { handoff: '' }, 'lo antes posible');
+    assert.equal(rv.handoff, true, roto);
+    assert.doesNotMatch(rv.enviar, /para_cliente|nota_para_arlen/, roto);
+    assert.match(rv.enviar, /Le paso su caso a Arlen/, roto);
+  }
+  assert.deepEqual([...gs.revisarRespuesta_(AS, 'Hola, con gusto [ARLEN]', { handoff: '' }, 'hoy').motivos], ['formato_danado']);
+  // Segunda barrera: si la nota se cuela en "para_cliente", el filtro la frena.
+  for (const t of ['Este cliente dice estar en Lima.', 'Cliente electricista que dice estar en Lima (Perú); pregunta precio para Perú.', 'Dice estar en Quito.']) {
+    const x = gs.revisarRespuesta_(AS, J(t), { handoff: '' }, 'lo antes posible');
+    assert.equal(x.bloqueada, true, t);
+    assert.doesNotMatch(x.enviar, /Lima|Quito/);
+  }
+  // El formato se le pide a Claude y la nota llega al aviso.
+  const sis = gs.construirSistema_(AS, { fecha: 'x', enHorario: true, cuando: 'lo antes posible', pais: 'Colombia' }).map((b) => b.text).join('\n');
+  assert.match(sis, /FORMATO DE SU RESPUESTA \(obligatorio\)/);
+  assert.match(sis, /"para_cliente".*"nota_para_arlen"/);
+  const sinFormato = gs.construirSistema_(gs.NEGOCIOS.automatismos, { fecha: 'x', enHorario: true, cuando: 'lo antes posible' }).map((b) => b.text).join('\n');
+  assert.doesNotMatch(sinFormato, /FORMATO DE SU RESPUESTA/);
+  assert.match(gs.motivoLegible_('formato_danado'), /formato dañado/);
 });
 
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {

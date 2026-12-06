@@ -10,7 +10,7 @@
  * Verifica: tono de usted, que nunca salga un precio no permitido, que se dispare el
  * "pasar a Arlen", que se calle cuando Arlen escribe y con el interruptor apagado.
  */
-import { crearEntorno, instalar, postear, texto, msgCliente, ecoArlen, estadoEntrega } from './simulador.mjs';
+import { crearEntorno, instalar, postear, texto, msgCliente, ecoArlen, estadoEntrega, PHONE_ID_PRUEBA } from './simulador.mjs';
 
 const REAL = process.argv.includes('--real');
 if (REAL && !process.env.ANTHROPIC_API_KEY) {
@@ -153,6 +153,39 @@ const ll = e.estado.llamadasClaude[0] || { headers: {}, body: {} };
 chequear('12 llamada a Claude', 'cabeceras x-api-key y anthropic-version', ll.headers['x-api-key'] && ll.headers['anthropic-version'] === '2023-06-01');
 chequear('12 llamada a Claude', 'modelo por defecto claude-haiku-5-5', ll.body.model === 'claude-haiku-5-5', ll.body.model);
 chequear('12 llamada a Claude', 'sin temperature ni budget_tokens', !('temperature' in ll.body) && !('thinking' in ll.body));
+
+// 13. ARPA Suite: respuesta en 2 campos (para_cliente / nota_para_arlen). La nota interna NUNCA llega al cliente.
+//     Lima y Quito con número de Colombia, y México con número de Colombia, varias veces y con redacciones distintas.
+const CASOS_PAIS = [
+  { dice: 'Soy electricista en Lima', nota: 'Cliente electricista que dice estar en Lima (Perú); pregunta precio para Perú.' },
+  { dice: 'Soy técnico en Quito', nota: 'El cliente dice estar en Quito (Ecuador), pero su número es de Colombia.' },
+  { dice: 'Trabajo en Monterrey, México', nota: 'Dice estar en México aunque el número es colombiano; confirmarle precio en MXN.' },
+  { dice: 'Soy plomero en Lima, ¿cuánto vale?', nota: 'Según el sistema es de Colombia, pero dice estar en Perú.' }
+];
+const PARA_CLIENTE = 'Con gusto. ARPA Suite le sirve para cotizar en el sitio con su logo. Arlen le confirma el precio para su país. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com';
+for (let vuelta = 1; vuelta <= 3; vuelta += 1) {
+  CASOS_PAIS.forEach((caso, i) => {
+    const esc = '13 país distinto ' + vuelta + '.' + (i + 1);
+    const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: JSON.stringify({ para_cliente: '[ARLEN] ' + PARA_CLIENTE, nota_para_arlen: caso.nota }) }], stop_reason: 'end_turn' }) });
+    instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA });
+    hora(em, 2026, 12, 7, 10);
+    postear(em, texto(em, '573001112233', 'Cliente', caso.dice));
+    const env = em.estado.enviados.map((m) => m.texto).join(' | ');
+    chequear(esc, 'al cliente solo llega para_cliente', em.estado.enviados.length === 1 && env.indexOf('Arlen le confirma el precio') !== -1, env);
+    chequear(esc, 'el cliente NO ve la nota interna', !/Cliente electricista|su número es|según el sistema|dice estar|Perú|Ecuador|colombiano/i.test(env), env);
+    chequear(esc, 'la nota va solo a Arlen', em.estado.correos.some((c) => String(c.body || c.htmlBody || '').indexOf(caso.nota) !== -1), JSON.stringify(em.estado.correos.map((c) => c.subject)));
+  });
+}
+// Formato dañado → nada de Claude llega al cliente: mensaje fijo + aviso a Arlen.
+for (const roto of ['Hola, con gusto. [ARLEN] Nota: cliente en Lima', '{"para_cliente": "Hola", "nota_para_arlen": "x"', '```json\n{"para_cliente":"hola","extra":"y"}\n``` y algo más', JSON.stringify({ para_cliente: '', nota_para_arlen: 'sin respuesta' })]) {
+  const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: roto }], stop_reason: 'end_turn' }) });
+  instalar(em, { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: PHONE_ID_PRUEBA });
+  hora(em, 2026, 12, 7, 10);
+  postear(em, texto(em, '573001112233', 'Cliente', 'Soy electricista en Lima'));
+  const env = em.estado.enviados.map((m) => m.texto).join(' | ');
+  chequear('13 formato dañado', 'no se envía nada de Claude; sale el mensaje fijo', em.estado.enviados.length === 1 && /Le paso su caso a Arlen/.test(env) && !/Lima|Nota|para_cliente/.test(env), env);
+  chequear('13 formato dañado', 'se avisa a Arlen', em.estado.correos.length >= 1);
+}
 
 // ---------- Informe ----------
 const fallos = resultados.filter((r) => !r.ok);

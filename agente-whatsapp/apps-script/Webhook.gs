@@ -211,7 +211,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   entregar_(config, negocio, ev, revision.enviar, nota, hoja, ahoraMs);
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
-    avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente);
+    avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
   }
   pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
   return plan;
@@ -311,7 +311,7 @@ function enviarWhatsApp_(config, negocio, phoneNumberId, cliente, texto) {
  * Correo a Arlen con el caso. Para no llenarle el buzón, un aviso por chat cada
  * AVISO_HANDOFF_HORAS, salvo si es urgente (cliente molesto o respuesta bloqueada).
  */
-function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente) {
+function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente, notaClaude) {
   var cache = CacheService.getScriptCache();
   var clave = 'aviso_' + negocio.clave + '_' + ev.cliente;
   if (!urgente && cache.get(clave)) return;
@@ -339,6 +339,7 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
     '',
     'Último mensaje del cliente: ' + (ev.texto || '(' + ev.msgTipo + ')'),
     'Lo que respondió el asistente: ' + respuesta,
+    notaClaude ? 'Nota del asistente para usted (el cliente NO la vio): ' + notaClaude : '',
     bloqueada ? '\nOJO: el filtro frenó la respuesta de Claude y NO se envió (el motivo va arriba). Decía:\n' + bloqueada : '',
     '',
     'Conversación reciente:',
