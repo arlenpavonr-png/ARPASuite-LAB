@@ -74,23 +74,39 @@ test('silencio tras el eco de Arlen (12 h por defecto)', () => {
   assert.equal(gs.enSilencio_([{ rol: 'asistente', ms: ahora }], ahora, 12), false);
 });
 
-test('cuándo responde Arlen', () => {
+test('cuándo responde Arlen: siempre "lo antes posible", sin días ni horas', () => {
   const h = NEG.horario;
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 10), h, []).cuando, 'lo antes posible');          // miércoles
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 16, 30), h, []).cuando, 'mañana a primera hora');
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 24, 22), h, []).cuando, 'el lunes a primera hora'); // sábado
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 23, 18), h, []).cuando, 'el lunes a primera hora'); // viernes
-  assert.equal(gs.cuandoResponde_(COL(2026, 11, 1, 12), h, []).cuando, 'el martes a primera hora'); // lunes 2-nov festivo
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 22, 6), h, []).cuando, 'hoy a partir de las 8 a. m.');
-  assert.equal(gs.cuandoResponde_(COL(2026, 10, 26, 10), h, ['2026-10-26']).cuando, 'mañana a primera hora');
+  for (const ms of [COL(2026, 10, 21, 10), COL(2026, 10, 21, 16, 30), COL(2026, 10, 24, 22), COL(2026, 10, 23, 18),
+    COL(2026, 11, 1, 12), COL(2026, 10, 22, 6)]) {
+    assert.equal(gs.cuandoResponde_(ms, h, []).cuando, 'lo antes posible');
+  }
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 21, 10), h, []).enHorario, true);
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 24, 22), h, []).enHorario, false);
+  assert.equal(gs.cuandoResponde_(COL(2026, 10, 26, 10), h, ['2026-10-26']).cuando, 'lo antes posible');
+});
+
+test('emergencias: respuesta fija de Automatismos, sin horarios inventados', () => {
+  for (const t of ['Hola, atienden emergencias?', 'Tienen servicio nocturno?', 'es una emergencia, no cierra el portón']) {
+    assert.equal(gs.decidirHandoff_(t).motivo, 'emergencia', t);
+  }
+  assert.equal(gs.decidirHandoff_('Necesito un motor urgente').pasar, false);
+  const f = gs.respuestaFija_(NEG, 'emergencia');
+  assert.match(f, /^No prestamos servicio de emergencias. Si su equipo lo instalamos nosotros, le damos prioridad en horario laboral./);
+  assert.match(f, /le responde lo antes posible/);
+  assert.match(f, /foto o video/);
+  assert.doesNotMatch(f, /lunes|mañana|primera hora|hoy mismo/);
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /EMERGENCIAS: no se prestan/);
+  assert.match(gs.CEREBRO_AUTOMATISMOS, /Nunca invente horarios, servicios, tiempos de entrega, descuentos ni garantías/);
+  // ARPA Suite no usa esta regla.
+  assert.equal(gs.decidirHandoff_('¿Atienden emergencias?', { reglas: gs.NEGOCIOS.arpasuite.reglasHandoff }).pasar, false);
 });
 
 test('armado del prompt: sistema y mensajes', () => {
-  const sis = gs.construirSistema_(NEG, { fecha: 'x', enHorario: false, cuando: 'el lunes a primera hora', handoff: 'visita', nombre: 'Ana' });
+  const sis = gs.construirSistema_(NEG, { fecha: 'x', enHorario: false, cuando: 'lo antes posible', handoff: 'visita', nombre: 'Ana' });
   assert.equal(sis.length, 2);
   assert.match(sis[0].text, /NUNCA dé precios de instalación/);
   assert.equal(sis[0].cache_control.type, 'ephemeral');
-  assert.match(sis[1].text, /el lunes a primera hora/);
+  assert.match(sis[1].text, /Arlen responde: lo antes posible/);
   assert.match(sis[1].text, /\[ARLEN\]/);
   const msgs = gs.construirMensajes_([
     { rol: 'asistente', texto: 'mensaje viejo' },
@@ -115,9 +131,9 @@ test('revisión de la respuesta: marca, markdown y respaldo', () => {
   const r1 = gs.revisarRespuesta_(NEG, '[ARLEN] **Claro**. Le paso su caso a Arlen.', { handoff: '' }, 'hoy mismo');
   assert.equal(r1.handoff, true);
   assert.equal(r1.enviar, 'Claro. Le paso su caso a Arlen.');
-  const r2 = gs.revisarRespuesta_(NEG, 'La instalación vale $300.000', {}, 'mañana a primera hora');
+  const r2 = gs.revisarRespuesta_(NEG, 'La instalación vale $300.000', {}, 'lo antes posible');
   assert.equal(r2.bloqueada, true);
-  assert.match(r2.enviar, /Le paso su caso a Arlen, que le responde mañana a primera hora/);
+  assert.match(r2.enviar, /Le paso su caso a Arlen, que le responde lo antes posible/);
   const r3 = gs.revisarRespuesta_(NEG, 'Con gusto le ayudamos.', { handoff: 'visita' }, 'hoy mismo');
   assert.match(r3.enviar, /Le paso su caso a Arlen/);
   const r4 = gs.revisarRespuesta_(NEG, '', {}, 'hoy mismo');
@@ -179,24 +195,60 @@ test('regla precio fijo, sin rebajas (Arlen 7-nov): está en el cerebro y pasa a
 const AS = gs.NEGOCIOS.arpasuite;
 const opAS = { permiteUsd: true, revisaInstalacion: false };
 
-test('ARPA Suite: activo, con cerebro, link de prueba y precio fijo', () => {
+test('ARPA Suite: activo, con cerebro de usted, link de prueba y soporte como la web', () => {
   assert.equal(AS.activo, true);
+  assert.equal(AS.trato, 'usted');
+  assert.equal(AS.usaPais, true);
+  assert.equal(AS.pausaPersona, true);
   const c = gs.textoCerebro_(AS);
   assert.match(c, /Asistente ARPA Suite/);
   assert.match(c, /link de la prueba gratis: https:\/\/arpatechnologyglobal\.com/); // sin la propiedad, la página principal
-  assert.match(c, /NO ofrezcas descuentos/);
-  assert.match(c, /No digas que eres una persona/);
+  assert.match(c, /NO ofrezca descuentos/);
+  assert.match(c, /No diga que es una persona/);
+  assert.match(c, /Siempre de USTED/);
+  assert.match(c, /"Soporte incluido"/);
+  assert.match(c, /nunca use "ella" ni "él"/);
+  assert.equal(gs.tieneTuteo_(c.split('\n').filter((l) => /^- (Salude|Explique|Pídale)/.test(l)).join(' ')), false);
   assert.equal(gs.textoCerebro_(NEG), NEG.cerebro);
 });
 
-test('ARPA Suite: precios en USD y COP permitidos; los demás no', () => {
-  for (const t of ['La licencia Técnico vale 83 USD, pago único.', 'PYME: 190 USD. Marca blanca: USD 333.',
-    'Son $83 USD de por vida.', 'En Colombia: $340.000, $779.000 y $1.365.000 COP.', '83 dólares, sin mensualidades']) {
+test('ARPA Suite: pagos, Gumroad fuera de Colombia y pasar a Arlen en Colombia', () => {
+  const c = gs.textoCerebro_(AS);
+  assert.match(c, /https:\/\/arpatech\.gumroad\.com\/l\/arpa-suite-tecnico/);
+  assert.match(c, /https:\/\/arpatech\.gumroad\.com\/l\/vdfeuq/);
+  assert.match(c, /https:\/\/arpatech\.gumroad\.com\/l\/frpjcu/);
+  assert.match(c, /EN COLOMBIA \(Nequi o transferencia\): usted NO da enlaces de pago/);
+});
+
+test('ARPA Suite: precios de la web (USD, COP, MXN, PEN) permitidos; los demás no', () => {
+  for (const t of ['La licencia Técnico vale 83 USD, pago único.', 'PYME: 190 USD. White Label: USD 333.',
+    'Son $83 USD de por vida.', 'En Colombia: $340.000, $779.000 y $1.365.000 COP.', '83 dólares, sin mensualidades',
+    'En México: $1,535 MXN, $3,515 MXN y $6,160 MXN.', 'Son 1,535 MXN de por vida.', 'MXN 3,515 pago único',
+    'En Perú: S/ 307, S/ 703 y S/ 1,232.', 'Son 307 soles, pago único.', 'Plan PYME: S/. 703']) {
     assert.equal(gs.filtrarPrecios_(t, AS.preciosPermitidos, opAS).ok, true, t);
   }
-  for (const t of ['Hoy te la dejo en 59 USD.', 'Cuesta $59.', 'Son 1.616 MXN aprox.', 'Vale 75 dólares', 'Son 300 soles']) {
+  for (const t of ['Hoy te la dejo en 59 USD.', 'Cuesta $59.', 'Son 1.616 MXN aprox.', 'Vale 75 dólares', 'Son 300 soles',
+    'Son $1,600 MXN', 'Cuesta S/ 250', 'Son 1,000 pesos mexicanos', '25 euros']) {
     assert.equal(gs.filtrarPrecios_(t, AS.preciosPermitidos, opAS).ok, false, t);
   }
+});
+
+test('ARPA Suite: país por el número del cliente', () => {
+  assert.equal(gs.paisPorNumero_('528115551234'), 'México');
+  assert.equal(gs.paisPorNumero_('+57 301 609 2542'), 'Colombia');
+  assert.equal(gs.paisPorNumero_('51987654321'), 'Perú');
+  assert.equal(gs.paisPorNumero_('593991234567'), 'Ecuador');
+  assert.equal(gs.paisPorNumero_('12125551234'), 'Estados Unidos o Canadá');
+  assert.equal(gs.paisPorNumero_('99912345'), '');
+  const sis = gs.construirSistema_(AS, { fecha: 'x', enHorario: true, cuando: 'hoy', pais: 'México' });
+  assert.match(sis[1].text, /País del cliente \(por su número de WhatsApp\): México\. Cotice en pesos mexicanos/);
+  assert.match(sis[1].text, /enlace de Gumroad/);
+  const col = gs.construirSistema_(AS, { fecha: 'x', enHorario: true, cuando: 'hoy', pais: 'Colombia' });
+  assert.match(col[1].text, /se pasa el caso a Arlen/);
+  const sin = gs.construirSistema_(AS, { fecha: 'x', enHorario: true, cuando: 'hoy', pais: '' });
+  assert.match(sin[1].text, /no se sabe/);
+  // Automatismos no lleva línea de país.
+  assert.doesNotMatch(gs.construirSistema_(NEG, { fecha: 'x', enHorario: true, cuando: 'hoy' })[1].text, /País del cliente/);
 });
 
 test('ARPA Suite: "instalar la app" no se confunde con mano de obra', () => {
@@ -205,9 +257,12 @@ test('ARPA Suite: "instalar la app" no se confunde con mano de obra', () => {
   assert.equal(gs.decidirHandoff_('¿Cómo la descargo?', { reglas: AS.reglasHandoff }).pasar, false);
 });
 
-test('ARPA Suite: pasa a Arlen al pagar, pedir persona o estar molesto; "¿eres un bot?" lo responde el asistente', () => {
+test('ARPA Suite: compra pasa a Arlen solo en Colombia (o país desconocido); fuera, el robot da Gumroad', () => {
   const r = { reglas: AS.reglasHandoff };
-  assert.equal(gs.decidirHandoff_('Ya quiero comprar, ¿cómo pago?', r).motivo, 'compra');
+  assert.equal(gs.decidirHandoff_('Ya quiero comprar, ¿cómo pago?', { reglas: AS.reglasHandoff, pais: 'Colombia' }).motivo, 'compra');
+  assert.equal(gs.decidirHandoff_('Ya quiero comprar, ¿cómo pago?', { reglas: AS.reglasHandoff, pais: '' }).motivo, 'compra');
+  assert.equal(gs.decidirHandoff_('Ya quiero comprar, ¿cómo pago?', { reglas: AS.reglasHandoff, pais: 'México' }).pasar, false);
+  assert.equal(gs.decidirHandoff_('Quiero hablar con una persona', { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'persona');
   assert.equal(gs.decidirHandoff_('Quiero hablar con una persona', r).motivo, 'persona');
   assert.equal(gs.decidirHandoff_('Pésimo, nadie responde', r).motivo, 'molesto');
   assert.equal(gs.decidirHandoff_('¿Eres un bot?', r).pasar, false);
@@ -216,15 +271,31 @@ test('ARPA Suite: pasa a Arlen al pagar, pedir persona o estar molesto; "¿eres 
   assert.equal(gs.decidirHandoff_('¿Es un robot?').motivo, 'persona');
 });
 
-test('ARPA Suite: respaldo y acuse de tú', () => {
+test('ARPA Suite: planificar usa el país del número para decidir la compra', () => {
+  const base = { negocio: AS, config: { activo: true, excluidos: [], silencioHoras: 0 }, historial: [], ahoraMs: 1000, duplicado: false };
+  const ev = (cliente) => ({ tipo: 'mensaje', msgTipo: 'text', texto: '¿Cómo pago?', cliente, timestampMs: 1000 });
+  assert.equal(gs.planificar_(ev('57300111222'), base).handoff, 'compra');
+  assert.equal(gs.planificar_(ev('528115551234'), base).handoff, '');
+  assert.equal(gs.planificar_(ev('51987654321'), base).handoff, '');
+});
+
+test('ARPA Suite: persona = respuesta fija de usted y pausa; nunca "él"/"ella"', () => {
+  assert.equal(gs.respuestaFija_(AS, 'persona'), 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.');
+  assert.equal(gs.respuestaFija_(AS, 'compra'), '');
+  assert.equal(gs.limpiarRespuesta_('Eso lo confirma ella directamente.'), 'Eso lo confirma Arlen directamente.');
+});
+
+test('ARPA Suite: respaldo y acuse de usted', () => {
   const rev = gs.revisarRespuesta_(AS, 'Hoy te la dejo en 59 USD.', { handoff: '' }, 'mañana a las 8 a. m.');
   assert.equal(rev.bloqueada, true);
-  assert.match(rev.enviar, /Te paso tu caso a Arlen/);
-  assert.match(rev.enviar, /probar ARPA Suite gratis 7 días/);
+  assert.match(rev.enviar, /Le paso su caso a Arlen/);
+  assert.match(rev.enviar, /puede probar ARPA Suite gratis 7 días/);
+  assert.equal(gs.tieneTuteo_(rev.enviar), false);
   const ok = gs.revisarRespuesta_(AS, '[ARLEN] Listo, para el pago le aviso a Arlen.', { handoff: 'compra' }, 'hoy');
   assert.equal(ok.handoff, true);
   assert.equal(ok.bloqueada, false);
-  assert.equal(gs.textoAcuse_(AS, 'image', 'hoy'), 'Recibimos tu foto, gracias. Arlen te responde hoy.');
+  assert.equal(gs.textoAcuse_(AS, 'image', 'hoy'), 'Recibimos su foto, gracias. Arlen le responde hoy.');
+  assert.equal(gs.textoAcuse_(AS, 'audio', 'hoy').includes('escríbanos'), true);
   assert.equal(gs.textoAcuse_(NEG, 'image', 'hoy'), 'Recibimos su foto, gracias. Arlen le responde hoy.');
 });
 test('contador: escribieron, cotizados, compraron y mirones (sin que Arlen marque nada)', () => {
