@@ -182,7 +182,9 @@ function procesarEvento_(ev, config, ahoraMs) {
   if (fija) {
     entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija', hoja, ahoraMs);
     // Si pide una persona el aviso sale siempre, aunque ya se haya avisado hace poco por ese chat.
-    avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
+    if ((negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1) {
+      avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
+    }
     pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
     return plan;
   }
