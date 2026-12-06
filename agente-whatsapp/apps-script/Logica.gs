@@ -591,7 +591,7 @@ var MOTIVOS_LEGIBLES = {
   error_claude: 'Claude no respondió; salió el mensaje fijo',
   rechazo_claude: 'Claude no quiso responder; salió el mensaje fijo',
   tope_dia: 'se llegó al tope de respuestas del día',
-  tope_chat: 'este chat llegó a su tope de respuestas del día'
+  tope_chat: 'este chat llegó a su tope de respuestas del día (Claude NO se llamó)'
 };
 
 /** Motivo en español claro para los avisos a Arlen (la nota técnica queda en la hoja). */
@@ -826,14 +826,14 @@ function planificar_(ev, ctx) {
  * Devuelve { ok, motivo: '' | 'tope_dia' | 'tope_chat', estado, recienLlego }
  * recienLlego = es la primera vez que se pasa ese tope hoy (para avisar a Arlen una sola vez).
  */
-function decidirCupo_(estado, fecha, cliente, limites) {
+function decidirCupo_(estado, fecha, cliente, limites, exentoChat) {
   var e = estado && estado.fecha === fecha ? estado : { fecha: fecha, total: 0, chats: {}, avisos: {} };
   e.chats = e.chats || {};
   e.avisos = e.avisos || {};
   var delChat = e.chats[cliente] || 0;
   var motivo = '';
   if (e.total >= limites.dia) motivo = 'tope_dia';
-  else if (delChat >= limites.chat) motivo = 'tope_chat';
+  else if (!exentoChat && delChat >= limites.chat) motivo = 'tope_chat'; // el número de Arlen (pruebas) no tiene tope por chat
   if (motivo) {
     var claveAviso = motivo === 'tope_dia' ? 'dia' : 'chat_' + cliente;
     var recien = !e.avisos[claveAviso];
