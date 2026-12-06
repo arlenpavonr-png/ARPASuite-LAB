@@ -179,6 +179,10 @@ function cerebroArpaSuite_() {
   '3. ¿Trabaja solo o con más técnicos?',
   'Use lo que le responda para mostrar el beneficio que le sirve: verse más profesional ante el cliente, cotizar en el sitio, cobrar más rápido.',
   '',
+  'SI PREGUNTAN CÓMO PROBARLA (cómo la pruebo, cómo empiezo, tiene prueba, demo, muestra)',
+  '- Diga SIEMPRE las dos cosas: "7 días gratis, sin tarjeta" y que la prueba empieza dando clic en arpatechnologyglobal.com (mándele ese link: ' + LINK_PRUEBA_ARPASUITE + ').',
+  '- No pida tarjeta ni datos de pago para la prueba. No invente otros pasos.',
+  '',
   'SI DICE "DESCARGAR" O "INSTALAR"',
   '- No hay que descargar nada de una tienda. Mándele el link para que lo toque (abre de una): ' + LINK_PRUEBA_ARPASUITE,
   '- Explíquele que dentro de la app hay un botón "Instalar" para dejarla en la pantalla de inicio como cualquier app. En iPhone es con el botón Compartir de Safari y luego "Agregar a inicio".',
@@ -242,7 +246,7 @@ function cerebroArpaSuite_() {
 /** Respaldo del 301 cuando algo falla o la respuesta trae un precio no permitido (de usted). */
 function mensajeHandoffArpaSuite_(cuando) {
   return 'Gracias por escribirnos. Le paso su caso a Arlen, que le responde ' + cuando +
-    '. Mientras tanto puede probar ARPA Suite gratis 7 días aquí: ' + linkPruebaArpaSuite_();
+    '. Mientras tanto puede probar ARPA Suite: 7 días gratis, sin tarjeta, dando clic en ' + linkPruebaArpaSuite_();
 }
 
 var NEGOCIOS = {

@@ -305,7 +305,7 @@ test('ARPA Suite: respaldo y acuse de usted', () => {
   const rev = gs.revisarRespuesta_(AS, 'Hoy te la dejo en 59 USD.', { handoff: '' }, 'mañana a las 8 a. m.');
   assert.equal(rev.bloqueada, true);
   assert.match(rev.enviar, /Le paso su caso a Arlen/);
-  assert.match(rev.enviar, /puede probar ARPA Suite gratis 7 días/);
+  assert.match(rev.enviar, /7 días gratis, sin tarjeta, dando clic en/);
   assert.equal(gs.tieneTuteo_(rev.enviar), false);
   const ok = gs.revisarRespuesta_(AS, '[ARLEN] Listo, para el pago le aviso a Arlen.', { handoff: 'compra' }, 'hoy');
   assert.equal(ok.handoff, true);
@@ -697,6 +697,13 @@ test('"#robot on" desde el número de Arlen quita la pausa, sin tocar el código
   sim.postear(ent, sim.texto(ent, A, 'Arlen', 'Hola, tengo una puerta corrediza'));
   assert.equal(ent.estado.llamadasClaude.length, llamadas + 1, 'después de #robot on vuelve a contestar con Claude');
   assert.ok(ent.estado.correos.length > sinRespuesta);
+});
+
+test('ARPA Suite: al preguntar cómo probarla, siempre "7 días gratis, sin tarjeta" y clic en arpatechnologyglobal.com', () => {
+  const c = gs.cerebroArpaSuite_();
+  assert.match(c, /SI PREGUNTAN CÓMO PROBARLA/);
+  assert.match(c, /"7 días gratis, sin tarjeta"/);
+  assert.match(c, /dando clic en arpatechnologyglobal\.com/);
 });
 
 test('"#reset" desde el número de Arlen borra pausa e historial y confirma', async () => {
