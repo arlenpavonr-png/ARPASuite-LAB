@@ -220,6 +220,14 @@ function decidirHandoff_(texto, ctx) {
     ['link_pago', function () {
       return /(tiene|tienen|trae|traen|incluye|viene|hay|existe|permite|puedo|se puede|puede|manejan)[^?.]{0,30}(link|enlace|boton|liga) de pago|(link|enlace|boton|liga) de pago[^?.]{0,25}(en|dentro de) (la )?(app|aplicacion|cotizacion|cuenta de cobro)/.test(t);
     }],
+    // "¿Por qué es mejor que Excel?" (ARPA Suite, Gerente General 6-dic-2026): respuesta fija probada, sin pasar a Arlen.
+    ['excel', function () {
+      return /(mejor|diferen|ventaja|\bvs\b|versus|en vez de|en lugar de|por que|para que)[^?.]{0,40}\bexcel\b|\bexcel\b[^?.]{0,40}(mejor|diferen|ventaja|\bvs\b|versus)/.test(t);
+    }],
+    // "¿Puedo usarla en 2 celulares?": hasta 2 dispositivos, se responde sin pasar a Arlen. Más de 2 o PYME: lo ve Arlen.
+    ['dos_dispositivos', function () {
+      return /\b(2|dos)\s+(celulares|dispositivos|telefonos|moviles|equipos)\b/.test(t) && !/(pyme|white|marca blanca|\b[3-9]\b|tres|cuatro|cinco|mas de)/.test(t);
+    }],
     // Devoluciones (ARPA Suite, Arlen 6-dic-2026): no se hacen; solo se aplica si el negocio la pide en reglasHandoff.
     ['devolucion', function () {
       return /(devoluci|devolver|devuelv|reembols|reintegr|dinero de vuelta|me regresan|me regresen|garantia de (satisfaccion|dinero))/.test(t);
@@ -240,7 +248,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
-    if (!permitidas && (reglas[i][0] === 'devolucion' || reglas[i][0] === 'link_pago')) continue; // solo ARPA Suite
+    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'dos_dispositivos'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
@@ -438,6 +446,23 @@ function paisParaNegocio_(negocio, ev) {
   return paisPorNumero_(ev && ev.cliente);
 }
 
+/**
+ * El cliente dice estar en un país distinto al de su número (ej. "soy electricista en Lima" con número de Colombia).
+ * Devuelve el código 'pais_dice_Perú_numero_Colombia' para el aviso a Arlen (el cliente NUNCA ve esto), o ''.
+ */
+function codigoPaisDistinto_(textos, paisNumero) {
+  var t = normalizar_((textos || []).join(' . '));
+  var lugares = [['Perú', /\b(lima|peru|arequipa|cusco|trujillo|piura|chiclayo)\b/], ['México', /\b(mexico|cdmx|monterrey|guadalajara|puebla|tijuana|cancun|merida)\b/],
+    ['Chile', /\b(chile|santiago|valparaiso|concepcion)\b/], ['Ecuador', /\b(ecuador|quito|guayaquil|cuenca)\b/], ['Colombia', /\b(colombia|bogota|medellin|cali|barranquilla|cartagena|bucaramanga)\b/],
+    ['EE. UU.', /\b(estados unidos|eeuu|usa|miami|houston|texas|california|nueva york)\b/]];
+  for (var i = 0; i < lugares.length; i += 1) {
+    if (lugares[i][1].test(t) && lugares[i][0] !== paisNumero) {
+      return 'pais_dice_' + lugares[i][0].replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '') + '_numero_' + (paisNumero || 'desconocido').replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '');
+    }
+  }
+  return '';
+}
+
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)?Devuelve la lista de las que aparecen. */
 function palabrasProhibidasEn_(texto, lista) {
   var t = String(texto || '');
@@ -445,6 +470,7 @@ function palabrasProhibidasEn_(texto, lista) {
     var src = re.source;
     // Motivo real para el aviso a Arlen: cada tipo de regla tiene su código.
     if (/de pago/.test(src)) return 'prohibida_link_pago';
+    if (/seg/.test(src) && /indicativo|sistema/.test(src)) return 'prohibida_nota_interna';
     if (/solo\|sola/.test(src) && /cliente/.test(src)) return 'prohibida_escribe_solo';
     if (/internet/.test(src)) return 'prohibida_sin_internet';
     if (/fusible/.test(src)) return 'prohibida_consejo_tecnico';
@@ -539,6 +565,9 @@ var MOTIVOS_LEGIBLES = {
   valor_con_instalacion: 'la respuesta daba un valor con instalación (no se envió)',
   prohibida: 'la respuesta mencionaba IVA, crédito o financiación (no se envió)',
   handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
+  handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
+  handoff_dos_dispositivos: 'preguntó por usar la app en 2 dispositivos (respuesta fija)',
+  prohibida_nota_interna: 'la respuesta traía una nota interna ("este cliente", "según el sistema"...) y no se envió',
   prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',
   prohibida_escribe_solo: 'la respuesta decía que la app le escribe sola al cliente (no se envió)',
   prohibida_sin_internet: 'la respuesta decía que la app no funciona sin internet (no se envió)',
@@ -557,7 +586,8 @@ function motivoLegible_(nota) {
   String(nota || '').split(',').forEach(function (c) {
     c = c.trim();
     if (!c || c === 'normal' || c === 'respuesta_fija') return;
-    var frase = MOTIVOS_LEGIBLES[c] || MOTIVOS_LEGIBLES[c.indexOf('prohibida_') === 0 ? 'prohibida' : c];
+    var frase = c.indexOf('pais_dice_') === 0 ? 'dice estar en ' + c.slice(10).replace(/_numero_/, ', pero su número es de ').replace(/_/g, ' ') : null;
+    frase = frase || MOTIVOS_LEGIBLES[c] || MOTIVOS_LEGIBLES[c.indexOf('prohibida_') === 0 ? 'prohibida' : c];
     if (!frase && c.indexOf('media_') === 0) frase = 'mandó ' + descripcionTipo_(c.slice(6));
     if (!frase) frase = c.replace(/_/g, ' ');
     if (partes.indexOf(frase) === -1) partes.push(frase);
@@ -629,7 +659,7 @@ function paisPorNumero_(numero) {
 function lineaPais_(pais) {
   if (!pais) return '- País del cliente: no se sabe (cotice en USD y, si pregunta cómo pagar, pase el caso a Arlen).';
   var moneda = { 'México': 'pesos mexicanos (MXN)', 'Perú': 'soles (S/)', 'Colombia': 'pesos colombianos (COP)' }[pais] || 'dólares (USD)';
-  return '- País del cliente (por el indicativo de su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. Si el cliente dice que está en OTRO país, no cambie la moneda ni invente el país: pase el caso a Arlen. No le diga de qué país es su número. ' +
+  return '- País del cliente (por el indicativo de su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. Si el cliente dice que está en OTRO país, no cambie la moneda ni invente el país: pase el caso a Arlen. No le diga de qué país es su número ni hable de él en tercera persona (nada de "este cliente" ni "según el sistema"): háblele directo, de usted. ' +
     (pais === 'Colombia' ? 'Para pagar se pasa el caso a Arlen (Nequi o transferencia).' : 'Para pagar mande el enlace de Gumroad del plan.');
 }
 
