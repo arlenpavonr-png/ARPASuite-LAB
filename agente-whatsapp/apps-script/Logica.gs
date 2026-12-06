@@ -398,6 +398,45 @@ function ordenReiniciar_(ev, whatsappArlen) {
   return { numero: String(ev.cliente) };
 }
 
+/**
+ * Cambio de negocio en el NÚMERO DE PRUEBA de Meta (Gerente General, 6-dic-2026). Solo vale si el mensaje viene
+ * del número de Arlen (WHATSAPP_ARLEN) y entró por el número de prueba (PHONE_ID_PRUEBA): nunca en un número real.
+ *   "#arpasuite"        → el robot contesta como el Asistente ARPA Suite, con un cliente simulado de México
+ *   "#arpasuite peru"   → idem, simulando Perú (mx, pe, co, ec, cl, usa)
+ *   "#automatismos"     → vuelve al robot de Automatismos
+ * Devuelve { negocio, pais, paisInvalido } o null si no es una orden o no viene de Arlen por el número de prueba.
+ */
+var PAISES_PRUEBA = {
+  mx: 'México', mexico: 'México', 'méxico': 'México', pe: 'Perú', peru: 'Perú', 'perú': 'Perú',
+  co: 'Colombia', colombia: 'Colombia', ec: 'Ecuador', ecuador: 'Ecuador', cl: 'Chile', chile: 'Chile',
+  usa: 'Estados Unidos o Canadá', eeuu: 'Estados Unidos o Canadá', us: 'Estados Unidos o Canadá'
+};
+function ordenCambiarModo_(ev, whatsappArlen, phoneIdPrueba) {
+  if (!whatsappArlen || String(ev.cliente) !== String(whatsappArlen)) return null;
+  if (!phoneIdPrueba || String(ev.phoneNumberId) !== String(phoneIdPrueba)) return null;
+  var m = /^\s*#(arpasuite|automatismos)(?:\s+([a-záéíóúñ]+))?\s*$/i.exec(String(ev.texto || ''));
+  if (!m) return null;
+  var negocio = m[1].toLowerCase();
+  if (negocio === 'automatismos') return m[2] ? null : { negocio: negocio, pais: '', paisInvalido: false };
+  if (!m[2]) return { negocio: negocio, pais: 'México', paisInvalido: false };
+  var pais = PAISES_PRUEBA[m[2].toLowerCase()];
+  return { negocio: negocio, pais: pais || '', paisInvalido: !pais };
+}
+
+/** Modo guardado en la propiedad MODO_PRUEBA ("arpasuite|México"). Solo se aceptan negocios que existen y están activos. */
+function leerModoPrueba_(texto, negocios) {
+  var partes = String(texto || '').split('|');
+  var n = (negocios || {})[partes[0]];
+  if (!n || !n.activo || partes[0] === 'automatismos') return null;
+  return { negocio: partes[0], pais: partes[1] || '' };
+}
+
+/** País que se usa para cotizar: el simulado en las pruebas o, si no hay, el del prefijo del número del cliente. */
+function paisParaNegocio_(negocio, ev) {
+  if (!negocio || !negocio.usaPais) return '';
+  return (ev && ev.paisPrueba) || paisPorNumero_(ev && ev.cliente);
+}
+
 /** ¿La respuesta trae una palabra prohibida (IVA, Addi, crédito...)?Devuelve la lista de las que aparecen. */
 function palabrasProhibidasEn_(texto, lista) {
   var t = String(texto || '');
@@ -705,7 +744,7 @@ function planificar_(ev, ctx) {
   var tieneFotos = ctx.historial.some(function (f) { return f.rol === 'cliente' && f.tipo === 'image'; });
   var h = decidirHandoff_(ev.texto, {
     tieneFotos: tieneFotos, reglas: ctx.negocio.reglasHandoff,
-    pais: ctx.negocio.usaPais ? paisPorNumero_(ev.cliente) : ''
+    pais: paisParaNegocio_(ctx.negocio, ev)
   });
   return { accion: 'responder', motivo: h.pasar ? 'handoff_' + h.motivo : 'normal', handoff: h.pasar ? h.motivo : '' };
 }
