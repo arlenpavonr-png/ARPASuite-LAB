@@ -1,0 +1,420 @@
+/**
+ * Webhook del contestador: recibe de Meta (directo o a través del intermediario),
+ * guarda la conversación, le pregunta a Claude y responde por la Cloud API.
+ */
+
+var CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
+var CLAUDE_VERSION = '2023-06-01';
+var CLAUDE_BETAS = 'server-side-fallback-2026-07-01';
+var HOJA_CONVERSACIONES = 'Conversaciones';
+var HOJA_TABLERO = 'Contactos'; // pestaña del Tablero de ventas
+var HOJA_REGISTRO = 'Registro';
+var COLUMNAS = ['fecha', 'ms', 'negocio', 'phone_number_id', 'cliente', 'nombre', 'rol', 'tipo', 'texto', 'wamid', 'nota'];
+
+/** Verificación del webhook (Meta llama con hub.mode, hub.verify_token y hub.challenge). */
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  var token = prop_('VERIFY_TOKEN');
+  if (p['hub.mode'] === 'subscribe' && token && p['hub.verify_token'] === token) {
+    return ContentService.createTextOutput(String(p['hub.challenge'] || ''));
+  }
+  if (p.chat) return chatPrueba_(p.chat, p.negocio);
+  return ContentService.createTextOutput('ARPA contestador');
+}
+
+/** Llegan los mensajes. Siempre devuelve "ok" (a Meta no le sirve un error). */
+function doPost(e) {
+  var config = leerConfig_();
+  try {
+    if (!relayValido_(e, config)) {
+      registrar_('aviso', 'rechazado', 'POST sin RELAY_TOKEN válido');
+      return ContentService.createTextOutput('ok');
+    }
+    var payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    estadosFallidos_(payload).forEach(function (f) {
+      registrar_('aviso', 'meta_no_entregado', '+' + f.destino + ' · ' + f.motivo + ' · ' + f.wamid);
+    });
+    var eventos = parsearWebhook_(payload);
+    if (!eventos.length) return ContentService.createTextOutput('ok');
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(25000)) {
+      registrar_('error', 'lock', 'No se obtuvo el turno; Meta reintentará');
+      return ContentService.createTextOutput('ok');
+    }
+    try {
+      eventos.forEach(function (ev) {
+        try {
+          procesarEvento_(ev, config, Date.now());
+        } catch (err) {
+          registrar_('error', 'evento', String(err && err.stack || err));
+        }
+      });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    registrar_('error', 'doPost', String(err && err.stack || err));
+  }
+  return ContentService.createTextOutput('ok');
+}
+
+/** Con RELAY_TOKEN puesto, solo se aceptan mensajes que trae el intermediario. */
+function relayValido_(e, config) {
+  var dado = (e && e.parameter && e.parameter.relay_token) || '';
+  if (config.relayToken) return dado === config.relayToken;
+  return config.permitirSinRelay;
+}
+
+function negocioPorPhoneId_(phoneNumberId, config) {
+  var claves = Object.keys(config.phoneIds);
+  for (var i = 0; i < claves.length; i += 1) {
+    if (config.phoneIds[claves[i]] && config.phoneIds[claves[i]] === String(phoneNumberId)) {
+      return NEGOCIOS[claves[i]] || null;
+    }
+  }
+  return null;
+}
+
+function procesarEvento_(ev, config, ahoraMs) {
+  var negocio = negocioPorPhoneId_(ev.phoneNumberId, config);
+  var hoja = hojaConversaciones_(config);
+  var historial = negocio ? leerHistorial_(hoja, negocio.clave, ev.cliente) : [];
+  var cache = CacheService.getScriptCache();
+  var duplicado = !!(ev.wamid && (cache.get('w_' + ev.wamid) ||
+    historial.some(function (f) { return f.wamid === ev.wamid; })));
+  var vigente = historialDesdeReinicio_(historial); // sin lo anterior a un reinicio (pruebas viejas)
+  var plan = planificar_(ev, { negocio: negocio, config: config, historial: vigente, ahoraMs: ahoraMs, duplicado: duplicado });
+
+  if (plan.accion === 'ignorar') {
+    if (plan.motivo !== 'duplicado') registrar_('info', plan.motivo, ev.phoneNumberId);
+    return plan;
+  }
+  if (ev.wamid) cache.put('w_' + ev.wamid, '1', 21600);
+
+  if (plan.accion === 'registrar_eco') {
+    if (!negocio || duplicado) return plan;
+    var notaEco = 'eco' + (ev.archivo ? ';archivo=' + String(ev.archivo).replace(/;/g, ',') : '');
+    guardarFila_(hoja, negocio, ev.cliente, '', 'arlen', ev.msgTipo, ev.texto, ev.wamid, notaEco, ev.timestampMs || ahoraMs);
+    return plan;
+  }
+
+  guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'cliente', ev.msgTipo, ev.texto, ev.wamid, plan.motivo, ev.timestampMs || ahoraMs);
+  var esNuevo = !historial.some(function (f) { return f.rol === 'cliente'; });
+  if (esNuevo && negocio.anotaTablero) anotarTablero_(config, negocio, ev, ahoraMs);
+  if (plan.accion === 'registrar') return plan;
+
+  var horario = cuandoResponde_(ahoraMs, negocio.horario, config.festivosExtra);
+
+  if (plan.accion === 'acuse') {
+    var claveAcuse = 'ack_' + negocio.clave + '_' + ev.cliente;
+    if (cache.get(claveAcuse)) return plan; // ya acusamos recibo hace poco (varias fotos seguidas)
+    cache.put(claveAcuse, '1', CONTESTADOR_DEFAULTS.AVISO_MEDIA_MIN * 60);
+    var acuse = textoAcuse_(negocio, ev.msgTipo, horario.cuando);
+    entregar_(config, negocio, ev, acuse, plan.motivo, hoja, ahoraMs);
+    avisarArlen_(config, negocio, ev, plan.motivo, vigente, acuse, null, true);
+    return plan;
+  }
+
+  // plan.accion === 'responder'
+  // Persona, IVA o crédito: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
+  var fija = respuestaFija_(negocio, plan.handoff);
+  if (fija) {
+    entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija', hoja, ahoraMs);
+    // Si pide una persona el aviso sale siempre, aunque ya se haya avisado hace poco por ese chat.
+    avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
+    pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
+    return plan;
+  }
+  var cupo = usarCupoClaude_(config, ev.cliente, ahoraMs);
+  if (!cupo.ok) {
+    var fijo = negocio.mensajeHandoff ? negocio.mensajeHandoff(horario.cuando) : mensajeHandoffFijo_(horario.cuando);
+    entregar_(config, negocio, ev, fijo, plan.motivo + ',' + cupo.motivo, hoja, ahoraMs);
+    if (cupo.recienLlego) {
+      avisarFalla_(cupo.motivo, cupo.motivo === 'tope_dia'
+        ? 'El robot llegó al tope de ' + config.limites.dia + ' respuestas de hoy. Hasta mañana, a cada cliente le contesta el mensaje fijo de "le paso su caso a Arlen" y usted debe responderle. Si quiere subir el tope, cambie MAX_RESPUESTAS_DIA en las propiedades del script.'
+        : 'Un chat llegó al tope de ' + config.limites.chat + ' respuestas de hoy: +' + ev.cliente + ' (https://wa.me/' + ev.cliente + '). Puede ser alguien escribiendo sin parar. Desde ahora ese chat recibe el mensaje fijo y lo atiende usted.');
+    }
+    avisarArlen_(config, negocio, ev, plan.motivo + ',' + cupo.motivo, vigente, fijo, null, false);
+    return plan;
+  }
+  var sistema = construirSistema_(negocio, {
+    fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
+    nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto)
+  });
+  var mensajes = construirMensajes_(vigente.concat([{ rol: 'cliente', tipo: ev.msgTipo, texto: ev.texto }]),
+    CONTESTADOR_DEFAULTS.HISTORIAL_MENSAJES);
+  var claude = llamarClaude_(config, sistema, mensajes);
+  var revision = revisarRespuesta_(negocio, claude.texto, plan, horario.cuando);
+  var nota = [plan.motivo].concat(revision.motivos, claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
+  entregar_(config, negocio, ev, revision.enviar, nota, hoja, ahoraMs);
+  if (revision.handoff) {
+    var urgente = plan.handoff === 'molesto' || revision.bloqueada;
+    avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente);
+  }
+  pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
+  return plan;
+}
+
+/** El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026). */
+function pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs) {
+  if (negocio.pausaPersona && plan.handoff === 'persona') {
+    guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'pausa', 'Chat en pausa: el cliente pidió una persona.', '', 'pausa_persona', ahoraMs + 1);
+  }
+}
+
+/**
+ * Anota un cliente nuevo en la pestaña "Contactos" del Tablero de ventas (Arlen, 4-dic-2026).
+ * Solo si existe la propiedad TABLERO_SHEET_ID. Si falla, se registra y el robot sigue.
+ */
+function anotarTablero_(config, negocio, ev, ahoraMs) {
+  if (!config.tableroSheetId) return;
+  try {
+    var h = horaColombia_(ahoraMs);
+    var fecha = (h.dia < 10 ? '0' : '') + h.dia + '/' + (h.mes < 9 ? '0' : '') + (h.mes + 1) + '/' + h.anio;
+    SpreadsheetApp.openById(config.tableroSheetId).getSheetByName(HOJA_TABLERO)
+      .appendRow(filaTablero_(ev, fecha, negocio.origenTablero));
+  } catch (err) {
+    registrar_('error', 'tablero', String(err));
+  }
+}
+
+/** Envía al cliente (o, en modo borrador, le manda a Arlen el borrador) y lo guarda. */
+function entregar_(config, negocio, ev, texto, nota, hoja, ahoraMs) {
+  if (config.borrador) {
+    enviarCorreo_(config, '[Borrador] ' + negocio.nombre + ' → ' + (ev.nombre || ev.cliente),
+      'Mensaje del cliente:\n' + (ev.texto || '(' + ev.msgTipo + ')') +
+      '\n\nRespuesta que se enviaría:\n' + texto + '\n\nResponder: https://wa.me/' + ev.cliente);
+    avisarWhatsAppArlen_(config, negocio, ev, textoAvisoWhatsApp_('borrador', negocio, ev, nota, texto), null);
+    guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'borrador', texto, '', nota, ahoraMs);
+    return;
+  }
+  var wamid = enviarWhatsApp_(config, negocio, ev.phoneNumberId, ev.cliente, texto);
+  guardarFila_(hoja, negocio, ev.cliente, '', 'asistente', 'text', texto, wamid, nota + (wamid ? '' : ',envio_fallido'), ahoraMs);
+}
+
+function llamarClaude_(config, sistema, mensajes) {
+  if (!config.claudeKey) {
+    registrar_('error', 'claude', 'Falta CLAUDE_API_KEY');
+    return { texto: '', rechazo: false, error: true };
+  }
+  var opciones = {
+    method: 'post',
+    contentType: 'application/json',
+    headers: cabecerasClaude_(config),
+    payload: JSON.stringify(cuerpoClaude_(config.modelo, sistema, mensajes)),
+    muteHttpExceptions: true
+  };
+  for (var intento = 1; intento <= 2; intento += 1) {
+    try {
+      var r = UrlFetchApp.fetch(CLAUDE_URL, opciones);
+      var codigo = r.getResponseCode();
+      if (codigo === 200) return leerRespuestaClaude_(JSON.parse(r.getContentText()));
+      registrar_('error', 'claude_' + codigo, r.getContentText().slice(0, 500));
+      if (codigo !== 429 && codigo < 500) break;
+    } catch (err) {
+      registrar_('error', 'claude_red', String(err));
+    }
+    if (intento === 1) Utilities.sleep(2000);
+  }
+  return { texto: '', rechazo: false, error: true };
+}
+
+function enviarWhatsApp_(config, negocio, phoneNumberId, cliente, texto) {
+  var token = metaToken_(negocio.clave);
+  if (!token) {
+    registrar_('error', 'meta', 'Falta META_TOKEN');
+    return '';
+  }
+  var url = 'https://graph.facebook.com/' + config.metaVersion + '/' + phoneNumberId + '/messages';
+  try {
+    var r = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + token },
+      payload: JSON.stringify({
+        messaging_product: 'whatsapp', recipient_type: 'individual', to: cliente,
+        type: 'text', text: { preview_url: false, body: texto }
+      }),
+      muteHttpExceptions: true
+    });
+    var cuerpo = JSON.parse(r.getContentText() || '{}');
+    if (r.getResponseCode() === 200 && cuerpo.messages && cuerpo.messages[0]) return cuerpo.messages[0].id;
+    registrar_('error', 'meta_' + r.getResponseCode(), r.getContentText().slice(0, 500));
+  } catch (err) {
+    registrar_('error', 'meta_red', String(err));
+  }
+  return '';
+}
+
+/**
+ * Correo a Arlen con el caso. Para no llenarle el buzón, un aviso por chat cada
+ * AVISO_HANDOFF_HORAS, salvo si es urgente (cliente molesto o respuesta bloqueada).
+ */
+function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente) {
+  var cache = CacheService.getScriptCache();
+  var clave = 'aviso_' + negocio.clave + '_' + ev.cliente;
+  if (!urgente && cache.get(clave)) return;
+  cache.put(clave, '1', CONTESTADOR_DEFAULTS.AVISO_HANDOFF_HORAS * 3600);
+  var textosCliente = historial.filter(function (f) { return f.rol === 'cliente'; })
+    .map(function (f) { return f.texto; }).concat([ev.texto || '']);
+  var lead = resumenLead_(textosCliente);
+  var ultimos = historial.slice(-8).map(function (f) {
+    return '  ' + ({ cliente: 'Cliente', asistente: 'Asistente', arlen: 'Arlen', sistema: 'Sistema' }[f.rol] || f.rol) +
+      ': ' + (f.texto || '(' + f.tipo + ')');
+  });
+  var cuerpo = [
+    'Negocio: ' + negocio.nombre + ' (' + negocio.numeroVisible + ')',
+    'Cliente: ' + (ev.nombre || '(sin nombre)') + ' — +' + ev.cliente,
+    'Motivo: ' + motivoLegible_(motivo),
+    'Responder por WhatsApp: https://wa.me/' + ev.cliente,
+    '',
+    'Para priorizar (pista sacada de lo que escribió el cliente):',
+    '  Urgencia: ' + lead.urgencia,
+    '  Ciudad: ' + lead.ciudad,
+    '  Motor actual: ' + lead.motor,
+    '',
+    'Último mensaje del cliente: ' + (ev.texto || '(' + ev.msgTipo + ')'),
+    'Lo que respondió el asistente: ' + respuesta,
+    bloqueada ? '\nOJO: la respuesta de Claude traía un precio no permitido y NO se envió. Decía:\n' + bloqueada : '',
+    '',
+    'Conversación reciente:',
+    ultimos.join('\n') || '  (primer mensaje)',
+    '',
+    'Si usted le escribe desde su celular, el asistente se calla en ese chat por ' + config.silencioHoras + ' horas.',
+    negocio.pausaPersona && /persona/.test(motivo) ? 'El cliente pidió una persona: el robot NO vuelve a contestar en ese chat hasta que usted escriba ' + CLAVE_REACTIVAR + ' en ese chat o corra reactivarChat en Apps Script.' : ''
+  ].join('\n');
+  var prioridad = lead.urgencia === 'ALTA' ? '[PRIORIDAD ALTA] ' : '';
+  enviarCorreo_(config, (urgente ? '[URGENTE] ' : '') + prioridad + 'Pasar a Arlen: ' + (ev.nombre || '+' + ev.cliente) + ' (' + negocio.nombre + ')', cuerpo);
+  avisarWhatsAppArlen_(config, negocio, ev, (urgente ? '[URGENTE] ' : '') + prioridad +
+    textoAvisoWhatsApp_('pasar', negocio, ev, motivo, respuesta), /persona/.test(motivo) ? plantillaPersona_(ev) : null);
+}
+
+/**
+ * Aviso a Arlen por WhatsApp desde el número del robot (Arlen, 4-dic-2026). Primero texto libre (Meta lo deja si
+ * Arlen le escribió a ese número en las últimas 24 h); si no sale y la plantilla está aprobada
+ * (PLANTILLA_PERSONA_APROBADA=SI), manda la plantilla. Si nada sale, queda el correo y una nota en el Registro.
+ */
+function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
+  if (!config.whatsappArlen) return false; // sin WHATSAPP_ARLEN, solo correo (a propósito)
+  if (!ev.phoneNumberId) {
+    registrar_('aviso', 'whatsapp_arlen_omitido', 'El mensaje no trae phone_number_id');
+    return false;
+  }
+  var token = metaToken_(negocio.clave);
+  if (!token) {
+    registrar_('aviso', 'whatsapp_arlen_omitido', 'Falta META_TOKEN');
+    return false;
+  }
+  var url = 'https://graph.facebook.com/' + config.metaVersion + '/' + ev.phoneNumberId + '/messages';
+  var intentos = [{ type: 'text', text: { preview_url: false, body: texto } }];
+  if (plantilla && config.plantillaPersona) intentos.push({ type: 'template', template: plantilla });
+  for (var i = 0; i < intentos.length; i++) {
+    var cuerpo = { messaging_product: 'whatsapp', recipient_type: 'individual', to: config.whatsappArlen };
+    for (var k in intentos[i]) cuerpo[k] = intentos[i][k];
+    try {
+      var r = UrlFetchApp.fetch(url, {
+        method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + token },
+        payload: JSON.stringify(cuerpo), muteHttpExceptions: true
+      });
+      if (r.getResponseCode() === 200) {
+        var ok = JSON.parse(r.getContentText() || '{}');
+        registrar_('info', 'whatsapp_arlen_ok', intentos[i].type + ' · ' + ((ok.messages && ok.messages[0] && ok.messages[0].id) || ''));
+        return true;
+      }
+      registrar_('aviso', 'whatsapp_arlen_' + intentos[i].type + '_' + r.getResponseCode(), r.getContentText().slice(0, 300));
+    } catch (err) {
+      registrar_('aviso', 'whatsapp_arlen_red', String(err));
+    }
+  }
+  return false;
+}
+
+/** Cuenta una respuesta con Claude contra los topes del día (se guarda en CUPO_CLAUDE). */
+function usarCupoClaude_(config, cliente, ahoraMs) {
+  var props = PropertiesService.getScriptProperties();
+  var guardado = null;
+  try { guardado = JSON.parse(props.getProperty('CUPO_CLAUDE') || 'null'); } catch (err) { guardado = null; }
+  var r = decidirCupo_(guardado, horaColombia_(ahoraMs).ymd, cliente, config.limites);
+  props.setProperty('CUPO_CLAUDE', JSON.stringify(r.estado));
+  return r;
+}
+
+/**
+ * Aviso a Arlen cuando algo falla (Arlen, 19-nov-2026): correo "[FALLA] Robot de WhatsApp".
+ * Como mucho uno por tipo de falla cada AVISO_FALLA_MIN minutos, para no llenarle el buzón.
+ */
+function avisarFalla_(tipo, detalle) {
+  try {
+    var correo = prop_('CORREO_ARLEN');
+    if (!correo) return;
+    var cache = CacheService.getScriptCache();
+    var clave = 'falla_' + String(tipo).replace(/[^\w]/g, '_').slice(0, 60);
+    if (cache.get(clave)) return;
+    cache.put(clave, '1', CONTESTADOR_DEFAULTS.AVISO_FALLA_MIN * 60);
+    MailApp.sendEmail({
+      to: correo,
+      subject: '[FALLA] Robot de WhatsApp: ' + tipo,
+      body: 'El robot de WhatsApp tuvo un problema.\n\nTipo: ' + tipo + '\nDetalle: ' + String(detalle || '').slice(0, 1500) +
+        '\n\nMientras tanto, revise los chats nuevos desde su celular. Si la falla sigue, avísele al PC.' +
+        '\nPara apagar el robot: corra apagarAsistente() en Apps Script.'
+    });
+  } catch (err) {
+    console.log('aviso de falla no enviado', tipo, err);
+  }
+}
+
+function enviarCorreo_(config, asunto, cuerpo) {
+  if (!config.correoArlen) {
+    registrar_('aviso', 'correo', 'Falta CORREO_ARLEN: ' + asunto);
+    return;
+  }
+  try {
+    MailApp.sendEmail({ to: config.correoArlen, subject: asunto, body: cuerpo });
+  } catch (err) {
+    registrar_('error', 'correo', String(err));
+  }
+}
+
+/* ---------- Hoja propia del contestador ---------- */
+
+function hojaConversaciones_(config) {
+  if (!config.sheetId) throw new Error('Falta SHEET_ID_CONTESTADOR: corra configurar() una vez.');
+  return SpreadsheetApp.openById(config.sheetId).getSheetByName(HOJA_CONVERSACIONES);
+}
+
+function guardarFila_(hoja, negocio, cliente, nombre, rol, tipo, texto, wamid, nota, ms) {
+  hoja.appendRow([new Date(ms), ms, negocio.clave, '', cliente, nombre || '', rol, tipo || '', texto || '', wamid || '', nota || '']);
+}
+
+/** Últimas filas de ese chat (se leen como mucho las últimas 3000 filas de la hoja). */
+function leerHistorial_(hoja, negocioClave, cliente) {
+  var ultima = hoja.getLastRow();
+  if (ultima < 2) return [];
+  var desde = Math.max(2, ultima - 2999);
+  var valores = hoja.getRange(desde, 1, ultima - desde + 1, COLUMNAS.length).getValues();
+  return valores.filter(function (f) {
+    return f[2] === negocioClave && String(f[4]) === String(cliente);
+  }).map(function (f) {
+    return { ms: Number(f[1]), rol: f[6], tipo: f[7], texto: String(f[8] || ''), wamid: String(f[9] || ''), nota: String(f[10] || '') };
+  });
+}
+
+function registrar_(nivel, evento, detalle) {
+  // Toda falla (Claude, Meta, hoja, doPost) le llega a Arlen por correo. La del correo no, para no dar vueltas.
+  if (nivel === 'error' && evento !== 'correo') avisarFalla_(evento, detalle);
+  try {
+    var id = prop_('SHEET_ID_CONTESTADOR');
+    if (!id) { console.log(nivel, evento, detalle); return; }
+    SpreadsheetApp.openById(id).getSheetByName(HOJA_REGISTRO)
+      .appendRow([new Date(), nivel, evento, String(detalle || '').slice(0, 1000)]);
+  } catch (err) {
+    console.log('registro falló', nivel, evento, detalle, err);
+  }
+}
+
+/** Cabeceras para la API de Claude; la beta de reintento solo va con los modelos que la tienen. */
+function cabecerasClaude_(config) {
+  var h = { 'x-api-key': config.claudeKey, 'anthropic-version': CLAUDE_VERSION };
+  if (usaFallbacks_(config.modelo)) h['anthropic-beta'] = CLAUDE_BETAS;
+  return h;
+}
