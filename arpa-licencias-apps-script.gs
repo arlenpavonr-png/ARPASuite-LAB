@@ -141,15 +141,13 @@ function doGet(e) {
 
   }
 
-  if (accion === 'savecompanydata') {
+  if (accion === 'savecompanydata' || accion === 'getcompanydata') {
 
-    return respondJsonp_(saveCompanyData_(params), callback);
+    const neg = revisarLlave_(params.licencia, params.llave, accion);
 
-  }
+    if (neg) return respondJsonp_(neg, callback);
 
-  if (accion === 'getcompanydata') {
-
-    return respondJsonp_(getCompanyData_(params), callback);
+    return respondJsonp_(accion === 'savecompanydata' ? saveCompanyData_(params) : getCompanyData_(params), callback);
 
   }
 
@@ -205,11 +203,25 @@ function validateLicense_(codigo, deviceId) {
     if (!deviceCheck.ok) {
       return { valido: false, mensaje: deviceCheck.mensaje, codigo: rowCodigo };
     }
-    const resultado = buildValidationResult_(data[i], cols, rowCodigo);
-    if (resultado.valido) resultado.rol = 'jefe';
-    return resultado;
+
+    const result = buildValidationResult_(data[i], cols, rowCodigo);
+
+    if (result.valido) {
+
+      result.rol = 'jefe';
+
+      const rowDevice = cols.deviceId >= 0 ? String(data[i][cols.deviceId] || '').trim() : '';
+
+      const llave = emitirLlave_(rowCodigo, planLabel, deviceId, rowDevice);
+
+      if (llave) result.llave = llave;
+
+    }
+
+    return result;
 
   }
+
   // Plan PYME: ¿es un código de técnico de la pestaña "Técnicos"?
   const tecnico = validateTecnico_(codigo, deviceId, data, cols);
   if (tecnico) return tecnico;
@@ -261,6 +273,14 @@ function provisionTrial_(deviceId) {
 
     result.nuevo = false;
 
+    if (result.valido) {
+
+      const llave = emitirLlave_(codigo, 'Free', deviceId, rowDevice);
+
+      if (llave) result.llave = llave;
+
+    }
+
     return result;
 
   }
@@ -295,6 +315,8 @@ function provisionTrial_(deviceId) {
 
 
 
+  const llaveNueva = emitirLlave_(codigo, plan.planLabel, deviceId, deviceId);
+
   return {
 
     valido: true,
@@ -310,6 +332,8 @@ function provisionTrial_(deviceId) {
     trial: true,
 
     nuevo: true,
+
+    llave: llaveNueva || undefined,
 
   };
 
@@ -1000,7 +1024,7 @@ const CATALOGO_HEADERS_ = ['Licencia', 'ProductoId', 'Codigo', 'Nombre', 'Precio
 
 
 
-const HISTORIAL_HEADERS_ = ['Licencia', 'EntradaId', 'Tipo', 'Subtipo', 'Numero', 'Cliente', 'Ciudad', 'Fecha', 'Monto', 'Concepto'];
+const HISTORIAL_HEADERS_ = ['Licencia', 'EntradaId', 'Tipo', 'Subtipo', 'Numero', 'Cliente', 'Ciudad', 'Fecha', 'Monto', 'Concepto', 'Detalle'];
 
 
 
@@ -1260,6 +1284,10 @@ function handleSyncPost_(e) {
 
   if (accion === 'savecompanydata') {
 
+    const negEmpresa = revisarLlave_(body.licencia, body.llave, accion);
+
+    if (negEmpresa) return respondJson_(negEmpresa);
+
     return respondJson_(saveCompanyData_(body));
 
   }
@@ -1294,6 +1322,11 @@ function handleSyncPost_(e) {
       return respondJson_(getHistorialTecnico_(tecnico));
     }
   }
+
+  const negLlave = revisarLlave_(licencia, body.llave, accion);
+
+  if (negLlave) return respondJson_(negLlave);
+
 
   if (accion === 'savecatalogo') {
 
@@ -1595,7 +1628,7 @@ function saveCatalogo_(licencia, productos) {
 
   const startRow = sheet.getLastRow() + 1;
 
-  sheet.getRange(startRow, 1, startRow + rows.length - 1, CATALOGO_HEADERS_.length).setValues(rows);
+  sheet.getRange(startRow, 1, rows.length, CATALOGO_HEADERS_.length).setValues(rows);
 
   return { ok: true, count: rows.length };
 
@@ -1645,144 +1678,144 @@ function getCatalogo_(licencia) {
 
 
 
-function saveHistorialEntry_(licencia, entrada) {
+// ─── Historial en la nube (una fila por documento) ─────────────────────────
+// Antes, cada guardado agregaba una fila nueva (también al editar o reintentar)
+// y borrar quitaba solo una: el documento borrado volvía al sincronizar.
+// Ahora se actualiza la fila del mismo id y el borrado quita todas sus filas.
 
-  const e = entrada || {};
-
-  const entradaId = String(e.id || e.entradaId || '').trim();
-
-  if (!entradaId) {
-
-    return { ok: false, mensaje: 'EntradaId requerido.' };
-
+/** Filas (número de fila de la hoja, desde 2) de esa licencia y ese id. */
+function filasHistorialDeId_(values, licencia, entradaId) {
+  const filas = [];
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim().toUpperCase() !== licencia) continue;
+    if (String(values[i][1] || '').trim() !== entradaId) continue;
+    filas.push(i + 1);
   }
-
-
-
-  const sheet = getHistorialSheet_();
-
-  sheet.appendRow([
-
-    licencia,
-
-    entradaId,
-
-    String(e.tipo || ''),
-
-    String(e.subtipo || ''),
-
-    String(e.numero || ''),
-
-    String(e.cliente || ''),
-
-    String(e.ciudad || ''),
-
-    String(e.fecha || ''),
-
-    e.monto != null && e.monto !== '' ? Number(e.monto) : '',
-
-    String(e.concepto || '')
-
-  ]);
-
-
-
-  return { ok: true };
-
+  return filas;
 }
 
-
+function saveHistorialEntry_(licencia, entrada) {
+  const e = entrada || {};
+  const entradaId = String(e.id || e.entradaId || '').trim();
+  if (!entradaId) {
+    return { ok: false, mensaje: 'EntradaId requerido.' };
+  }
+  const fila = [
+    licencia,
+    entradaId,
+    String(e.tipo || ''),
+    String(e.subtipo || ''),
+    String(e.numero || ''),
+    String(e.cliente || ''),
+    String(e.ciudad || ''),
+    String(e.fecha || ''),
+    e.monto != null && e.monto !== '' ? Number(e.monto) : '',
+    String(e.concepto || ''),
+    detalleHistorial_(e.fullSnapshot)
+  ];
+  // Sin el candado, dos guardados del mismo documento al tiempo podrían crear dos filas.
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    // La app deja el documento "pendiente de subir" y lo reintenta.
+    return { ok: false, mensaje: 'Servidor ocupado. Se reintentará.' };
+  }
+  try {
+    const sheet = getHistorialSheet_();
+    if (!String(sheet.getRange(1, 11).getValue() || '').trim()) sheet.getRange(1, 11).setValue('Detalle');
+    const filas = filasHistorialDeId_(sheet.getDataRange().getValues(), licencia, entradaId);
+    if (!filas.length) {
+      sheet.appendRow(fila);
+      return { ok: true, actualizado: false };
+    }
+    sheet.getRange(filas[0], 1, 1, fila.length).setValues([fila]);
+    // Copias que dejaron las versiones anteriores: se quitan de abajo hacia arriba.
+    for (let k = filas.length - 1; k >= 1; k--) sheet.deleteRow(filas[k]);
+    return { ok: true, actualizado: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
 
 function deleteHistorialEntry_(licencia, entradaId) {
-
   const id = String(entradaId || '').trim();
-
   if (!id) {
-
     return { ok: false, mensaje: 'EntradaId requerido.' };
-
   }
-
-
-
-  const sheet = getHistorialSheet_();
-
-  const values = sheet.getDataRange().getValues();
-
-  let deleted = false;
-
-
-
-  for (let i = values.length - 1; i >= 1; i--) {
-
-    if (String(values[i][0] || '').trim().toUpperCase() !== licencia) continue;
-
-    if (String(values[i][1] || '').trim() !== id) continue;
-
-    sheet.deleteRow(i + 1);
-
-    deleted = true;
-
-    break;
-
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    return { ok: false, mensaje: 'Servidor ocupado. Intente de nuevo.' };
   }
-
-
-
-  return { ok: true, deleted: deleted };
-
+  try {
+    const sheet = getHistorialSheet_();
+    const filas = filasHistorialDeId_(sheet.getDataRange().getValues(), licencia, id);
+    for (let k = filas.length - 1; k >= 0; k--) sheet.deleteRow(filas[k]);
+    return { ok: true, deleted: filas.length > 0, filas: filas.length };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
-
+/** Sheets convierte "2026-10-12" en fecha: se devuelve otra vez como AAAA-MM-DD. */
+function fechaHistorialTexto_(valor) {
+  if (valor instanceof Date && !isNaN(valor.getTime())) {
+    return Utilities.formatDate(valor, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  return String(valor || '');
+}
 
 function getHistorial_(licencia) {
-
   const sheet = getHistorialSheet_();
-
   const values = sheet.getDataRange().getValues();
-
-  const entradas = [];
-
-
-
+  // Si quedaron copias del mismo id (versiones anteriores), se entrega solo la última.
+  const porId = {};
+  const orden = [];
   for (let i = 1; i < values.length; i++) {
-
     if (String(values[i][0] || '').trim().toUpperCase() !== licencia) continue;
-
+    const id = String(values[i][1] || '');
     const monto = values[i][8];
-
-    entradas.push({
-
-      id: String(values[i][1] || ''),
-
+    if (!porId[id]) orden.push(id);
+    porId[id] = {
+      id: id,
       tipo: String(values[i][2] || ''),
-
       subtipo: String(values[i][3] || ''),
-
       numero: String(values[i][4] || ''),
-
       cliente: String(values[i][5] || ''),
-
       ciudad: String(values[i][6] || ''),
-
-      fecha: String(values[i][7] || ''),
-
+      fecha: fechaHistorialTexto_(values[i][7]),
       monto: monto === '' || monto == null ? '' : Number(monto),
-
       concepto: String(values[i][9] || '')
-
-    });
-
+    };
+    const detalle = String(values[i][10] || '').trim();
+    if (detalle) porId[id].fullSnapshot = detalle;
   }
-
-
-
-  return { ok: true, entradas: entradas };
-
+  return { ok: true, entradas: orden.map(function (id) { return porId[id]; }) };
 }
 
-
-
+/**
+ * Detalle del documento (lo que la app manda en fullSnapshot, sin fotos) para que llegue
+ * completo a los otros aparatos: NIT, teléfono, correo, dirección, productos y cobros
+ * (Arlen, 1-dic-2026). Una celda aguanta 50.000 caracteres: si no cabe, se guardan
+ * solo los datos del cliente.
+ */
+function detalleHistorial_(raw) {
+  let texto = '';
+  try { texto = typeof raw === 'string' ? raw : (raw ? JSON.stringify(raw) : ''); } catch (err) { texto = ''; }
+  texto = String(texto || '').trim();
+  if (!texto || texto.charAt(0) !== '{') return '';
+  if (texto.length <= 45000) return texto;
+  try {
+    const o = JSON.parse(texto);
+    const cli = o.cliente && typeof o.cliente === 'object' ? o.cliente : null;
+    const corto = {};
+    ['nit', 'tel', 'email', 'ciudad', 'formato-cliente-nit', 'formato-cliente-tel', 'formato-cliente-direccion', 'formato-cliente-ciudad'].forEach(function (k) {
+      if (o[k] != null && String(o[k]).trim()) corto[k] = String(o[k]).slice(0, 300);
+    });
+    if (cli) corto.cliente = { nombre: String(cli.nombre || ''), doc: String(cli.doc || ''), tel: String(cli.tel || ''), dir: String(cli.dir || '') };
+    return JSON.stringify(corto);
+  } catch (err) {
+    return '';
+  }
+}
 const TRIALS_HEADERS_ = ['Nombre', 'Oficio', 'Telefono', 'FechaInicio', 'FechaVencimiento', 'TrialId', 'Notificado', 'Convertido', 'Secuencia', 'Detener', 'Pais'];
 
 
@@ -2233,13 +2266,20 @@ function trialNameLead_(first, rest) {
 
  */
 
-function buildTrialSequenceMessage_(day, nombre, oficio) {
+function buildTrialSequenceMessage_(day, nombre, oficio, esColombia) {
 
   const first = trialFirstName_(nombre);
 
   const of = trialOficioLabel_(oficio);
 
   const gumroad = CONFIG.TRIAL_UPGRADE_GUMROAD_URL || 'https://arpatech.gumroad.com/l/arpa-suite-tecnico';
+
+  // En Colombia se paga $269.000 por Nequi. El número va en la propiedad del script NEQUI_NUMERO
+  // (no en el código: el repositorio es público). Si falta, el técnico lo pide por este chat.
+
+  const nequi = String(PropertiesService.getScriptProperties().getProperty('NEQUI_NUMERO') || '').trim();
+
+  const pagoNequi = nequi ? ('se paga por Nequi al ' + nequi + '; me mandas aquí el comprobante y tu correo, y te activo la licencia.') : 'se paga por Nequi; respóndeme y te paso el número para activarla.';
 
   const hola = first ? ('¡Hola ' + first + '!') : '¡Hola!';
 
@@ -2271,9 +2311,21 @@ function buildTrialSequenceMessage_(day, nombre, oficio) {
 
     case 6:
 
+      if (esColombia) {
+
+        return hola + ' Mañana vence tu prueba de ARPA Suite. Si te sirvió para tus trabajos' + (of ? (' de ' + of) : '') + ', el plan Técnico Independiente es $269.000 pago único, sin mensualidades: ' + pagoNequi + ' ¿Te quedó alguna duda?';
+
+      }
+
       return hola + ' Mañana vence tu prueba de ARPA Suite. Si te sirvió para tus trabajos' + (of ? (' de ' + of) : '') + ', el plan Técnico Independiente es $83 USD pago único, sin mensualidades: ' + gumroad + ' ¿Te quedó alguna duda?';
 
     case 7:
+
+      if (esColombia) {
+
+        return trialNameLead_(first, 'hoy es el último día de tu prueba. Cuando actives tu código sigues donde ibas. $269.000 una sola vez: ' + pagoNequi + ' ¿Lo dejamos activo hoy?');
+
+      }
 
       return trialNameLead_(first, 'hoy es el último día de tu prueba. Cuando actives tu código sigues donde ibas. $83 USD una sola vez: ' + gumroad + ' ¿Lo dejamos activo hoy?');
 
@@ -2282,6 +2334,12 @@ function buildTrialSequenceMessage_(day, nombre, oficio) {
       return holaComa + ' tu prueba de ARPA Suite terminó hace unos días. ¿Qué te faltó para decidirte: el precio, la forma de pago o algo de la app? Si quieres, te doy 7 días más para probarla con un trabajo real. Respóndeme y te la activo.';
 
     case 20:
+
+      if (esColombia) {
+
+        return holaComa + ' último mensaje de mi parte, no te quiero llenar el WhatsApp. Si más adelante quieres mandar tus cotizaciones' + (of ? (' de ' + of) : '') + ' en PDF con tu logo, ARPA Suite sigue siendo pago único de $269.000 por Nequi: escríbeme aquí y te la activo. ¡Éxitos con tus trabajos!';
+
+      }
 
       return holaComa + ' último mensaje de mi parte, no te quiero llenar el WhatsApp. Si más adelante quieres mandar tus cotizaciones' + (of ? (' de ' + of) : '') + ' en PDF con tu logo, ARPA Suite sigue siendo pago único: https://arpatechnologyglobal.com ¡Éxitos con tus trabajos!';
 
@@ -2423,13 +2481,15 @@ function planTrialSequenceRow_(row, today) {
 
   const oficio = String(row.oficio || '').trim();
 
-  const message = buildTrialSequenceMessage_(step.day, nombre, oficio);
-
   // Si el número no es claro no se adivina: va al correo sin link, marcado "revisar número".
 
   const pais = String(row.pais || '').trim().toUpperCase();
 
   const tel = resolveTrialWaPhone_(telefono, pais);
+
+  const esColombia = pais === 'CO' || tel.phone.indexOf('57') === 0;
+
+  const message = buildTrialSequenceMessage_(step.day, nombre, oficio, esColombia);
 
   const waLink = tel.phone ? buildTrialWhatsAppLink_(tel.phone, message) : '';
 
@@ -3073,32 +3133,29 @@ function procesarVentasManuales() {
 
 
 
+/**
+ * Código de licencia NUEVO al azar (seguridad, 4-nov-2026): antes iban en orden
+ * (…-0001, …-0002) y se podían adivinar. Ahora: PREFIJO + XXXX-XXXX con letras y
+ * números fáciles de leer (sin 0/O ni 1/I), y se verifica que no exista ya.
+ * Los códigos viejos siguen funcionando igual.
+ */
 function generateCode_(prefix) {
-
+  const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 caracteres
   const values = getLicenseSheet_().getDataRange().getValues();
-
-  let maxNum = 0;
-
-  const upperPrefix = prefix.toUpperCase();
-
-
-
+  const existentes = {};
   for (let i = 1; i < values.length; i++) {
-
-    const cod = String(values[i][0] || '').trim().toUpperCase();
-
-    if (!cod.startsWith(upperPrefix)) continue;
-
-    const num = parseInt(cod.slice(upperPrefix.length), 10);
-
-    if (!isNaN(num) && num > maxNum) maxNum = num;
-
+    existentes[String(values[i][0] || '').trim().toUpperCase()] = true;
   }
-
-
-
-  return prefix + String(maxNum + 1).padStart(4, '0');
-
+  for (let intento = 0; intento < 20; intento++) {
+    const hex = Utilities.getUuid().replace(/-/g, '');
+    let s = '';
+    for (let i = 0; i < 8; i++) {
+      s += ALFABETO[parseInt(hex.substr(i * 2, 2), 16) % 32];
+    }
+    const codigo = prefix + s.slice(0, 4) + '-' + s.slice(4);
+    if (!existentes[codigo.toUpperCase()]) return codigo;
+  }
+  throw new Error('No se pudo generar un código de licencia único');
 }
 
 
@@ -3379,14 +3436,30 @@ function testRevisarTrialsDia6() {
 /**
  * CUPOS DE APARATOS (celulares) — dónde queda guardado cada celular:
  *  1) Pestaña "Dispositivos" (Codigo | DeviceId | FechaActivacion): una fila por celular de una licencia PAGA.
- *     La revisa checkAndRegisterDevice_ contra DEVICE_LIMITS_ (Pro 1, PYME 3, White Label 5).
- *     Un plan cuyo texto en la columna PLAN no esté en DEVICE_LIMITS_ (p. ej. "Técnico") NO tiene límite.
- *  2) Pestaña de licencias (CONFIG.SHEET_NAME, "Llaves" / "Hoja 1"), columna DEVICE_ID: el celular que activó
+ *     La revisa checkAndRegisterDevice_ contra DEVICE_LIMITS_ (Técnico/Pro 2, PYME 4, White Label 8).
+ *     Un plan con nombre desconocido en la columna PLAN recibe el límite más bajo (DEVICE_LIMIT_DESCONOCIDO_ = 2)
+ *     y queda anotado en la pestaña "Debug" (device_check_plan_desconocido). Nunca queda sin límite.
+ *  2) Pestaña de licencias (CONFIG.SHEET_NAME, "Hoja 1" / "Llaves"), columna DEVICE_ID: el celular que activó
  *     una prueba gratis (provisionTrial_). Es otro mecanismo y no cuenta para el cupo de los planes pagos.
  * Para liberar un cupo NO se borra a mano: use liberarCupoAparato() (más abajo), que limpia ambos sitios,
  * pide confirmación y deja un registro en la pestaña "RegistroCupos".
  */
-const DEVICE_LIMITS_ = { 'Pro': 1, 'PYME': 3, 'White Label': 5 };
+// Límites de aparatos FINALES (aprobados por Arlen, 6-dic-2026): Técnico 2 (licencia personal: una persona, hasta 2 aparatos suyos), PYME 4, White Label 8.
+// Antes: Pro 1, PYME 3, White Label 5.
+const DEVICE_LIMITS_ = { 'Pro': 2, 'Técnico': 2, 'Técnico Independiente': 2, 'PYME': 4, 'White Label': 8 };
+
+/** Límite de un plan con nombre desconocido: el más bajo de la tabla (nunca "sin límite"). */
+const DEVICE_LIMIT_DESCONOCIDO_ = 2;
+
+/** Límite por plan, sin importar mayúsculas ni tildes: "Técnico", "Tecnico Independiente", "Pro", "pyme", "White Label", "WL". 0 = plan desconocido. */
+function deviceLimitForPlan_(planLabel) {
+  const n = String(planLabel || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+  if (!n) return 0;
+  if (n === 'pro' || n === 'plan pro' || n.indexOf('tecnico') === 0 || n.indexOf('plan tecnico') === 0) return DEVICE_LIMITS_['Técnico'];
+  if (n === 'pyme' || n === 'plan pyme') return DEVICE_LIMITS_['PYME'];
+  if (n === 'wl' || n === 'white label' || n === 'whitelabel' || n === 'plan white label') return DEVICE_LIMITS_['White Label'];
+  return DEVICE_LIMITS_[String(planLabel || '').trim()] || 0;
+}
 
 const DISPOSITIVOS_SHEET_NAME_ = 'Dispositivos';
 
@@ -3396,10 +3469,11 @@ function checkAndRegisterDevice_(codigo, planLabel, deviceId, limiteForzado) {
   if (!deviceId) return { ok: true };
   if (isPermanentLicense_(codigo)) return { ok: true };
   if (String(codigo).indexOf('ARPA-FREE-') === 0) return { ok: true };
-  const limit = limiteForzado || DEVICE_LIMITS_[planLabel];
+  let limit = limiteForzado || deviceLimitForPlan_(planLabel);
   if (!limit) {
-    debugLog_('device_check_plan_desconocido', { codigo: codigo, plan: planLabel });
-    return { ok: true };
+    // Plan con nombre desconocido: se aplica el límite más bajo y queda registrado (nunca sin límite).
+    limit = DEVICE_LIMIT_DESCONOCIDO_;
+    debugLog_('device_check_plan_desconocido', { codigo: codigo, plan: planLabel, limiteAplicado: limit });
   }
   const sheet = getDispositivosSheet_();
   const data = sheet.getDataRange().getValues();
@@ -3691,6 +3765,271 @@ function respaldoLeer_(licencia, body) {
   const it = respaldoCarpeta_(licencia, v.app).getFilesByName(v.nombre);
   if (!it.hasNext()) return { ok: false, mensaje: 'No existe ese respaldo.' };
   return { ok: true, nombre: v.nombre, contenido: it.next().getBlob().getDataAsString('UTF-8') };
+}
+
+
+function autorizarDrive() {
+  DriveApp.createFolder('prueba permiso ARPA').setTrashed(true);
+}
+
+
+
+// ─── Llave por dispositivo (versión 44) ─────────────────────────────────────
+
+// Al validar la licencia (o activar la prueba), cada celular recibe una llave
+
+// propia. Empresa, catálogo, historial, numeración y respaldos piden licencia
+
+// + llave. Propiedad del script LLAVE_MODO:
+
+//   (vacía) o 'aviso' → sin llave igual responde, pero queda anotado en la
+
+//                        pestaña "LlavesAviso" (transición).
+
+//   'exigir'          → sin llave válida no responde.
+
+// Para quitarle el acceso a un celular: borrar su fila en la pestaña "Llaves".
+
+
+
+const LLAVES_SHEET_NAME_ = 'Llaves';
+
+const LLAVES_HEADERS_ = ['Codigo', 'DeviceId', 'Llave', 'Creada', 'UltimoUso'];
+
+const LLAVES_AVISO_SHEET_NAME_ = 'LlavesAviso';
+
+const LLAVES_AVISO_HEADERS_ = ['Fecha', 'Codigo', 'Accion', 'Motivo'];
+
+const LLAVES_POR_DEFECTO_ = 3;
+
+
+
+function llaveModo_() {
+
+  const modo = String(PropertiesService.getScriptProperties().getProperty('LLAVE_MODO') || '').trim().toLowerCase();
+
+  return modo === 'exigir' ? 'exigir' : 'aviso';
+
+}
+
+
+
+function getLlavesSheet_() {
+
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+
+  let sheet = ss.getSheetByName(LLAVES_SHEET_NAME_);
+
+  if (!sheet) {
+
+    sheet = ss.insertSheet(LLAVES_SHEET_NAME_);
+
+    sheet.getRange(1, 1, 1, LLAVES_HEADERS_.length).setValues([LLAVES_HEADERS_]);
+
+  }
+
+  return sheet;
+
+}
+
+
+
+function nuevaLlave_() {
+
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+
+}
+
+
+
+/** Cuántos celulares pueden tener llave con este código (0 = sin límite). */
+
+function limiteLlaves_(codigo, planLabel) {
+
+  if (isPermanentLicense_(codigo)) return 0;
+
+  if (String(codigo).indexOf('ARPA-FREE-') === 0) return 1;
+
+  return deviceLimitForPlan_(planLabel) || LLAVES_POR_DEFECTO_;
+
+}
+
+
+
+/**
+
+ * Llave de este celular para este código. Si ya tiene, se le devuelve la misma.
+
+ * Si no, se crea solo si no se pasó del límite de celulares. En la prueba gratis,
+
+ * solo el celular que la activó (DEVICE_ID de la licencia) recibe llave.
+
+ */
+
+function emitirLlave_(codigo, planLabel, deviceId, rowDeviceId) {
+
+  codigo = String(codigo || '').trim().toUpperCase();
+
+  deviceId = String(deviceId || '').trim();
+
+  if (!codigo || deviceId.length < 12) return '';
+
+  if (codigo.indexOf('ARPA-FREE-') === 0 && rowDeviceId && rowDeviceId !== deviceId) return '';
+
+  const lock = LockService.getScriptLock();
+
+  try { lock.waitLock(10000); } catch (err) { return ''; }
+
+  try {
+
+    const sheet = getLlavesSheet_();
+
+    const data = sheet.getDataRange().getValues();
+
+    let deEsteCodigo = 0;
+
+    for (let i = 1; i < data.length; i++) {
+
+      if (String(data[i][0] || '').trim().toUpperCase() !== codigo) continue;
+
+      if (String(data[i][1] || '').trim() === deviceId) {
+
+        sheet.getRange(i + 1, 5).setValue(new Date());
+
+        return String(data[i][2] || '');
+
+      }
+
+      deEsteCodigo++;
+
+    }
+
+    const limite = limiteLlaves_(codigo, planLabel);
+
+    if (limite && deEsteCodigo >= limite) {
+
+      debugLog_('llave_limite', { codigo: codigo, plan: planLabel });
+
+      return '';
+
+    }
+
+    const llave = nuevaLlave_();
+
+    sheet.appendRow([codigo, deviceId, llave, new Date(), new Date()]);
+
+    return llave;
+
+  } finally {
+
+    lock.releaseLock();
+
+  }
+
+}
+
+
+
+function llaveValida_(codigo, llave) {
+
+  codigo = String(codigo || '').trim().toUpperCase();
+
+  llave = String(llave || '').trim();
+
+  if (!codigo || llave.length < 32) return false;
+
+  const cache = CacheService.getScriptCache();
+
+  const ck = 'llave_' + codigo + '_' + llave;
+
+  if (cache.get(ck) === '1') return true;
+
+  const data = getLlavesSheet_().getDataRange().getValues();
+
+  for (let i = 1; i < data.length; i++) {
+
+    if (String(data[i][0] || '').trim().toUpperCase() === codigo && String(data[i][2] || '') === llave) {
+
+      cache.put(ck, '1', 600);
+
+      return true;
+
+    }
+
+  }
+
+  return false;
+
+}
+
+
+
+/** null = puede seguir. Si no, la respuesta de "no autorizado". */
+
+function revisarLlave_(licencia, llave, accion) {
+
+  const codigo = String(licencia || '').trim().toUpperCase();
+
+  if (!codigo) return null; // cada acción ya responde "Licencia requerida."
+
+  if (llaveValida_(codigo, llave)) return null;
+  // Un código de técnico (pestaña "Técnicos") no tiene llave propia: lo autoriza validateTecnico_ con su celular.
+  if (findTecnico_(codigo)) return null;
+
+  const motivo = llave ? 'llave_incorrecta' : 'sin_llave';
+
+  if (llaveModo_() === 'exigir') {
+
+    return {
+
+      ok: false,
+
+      sinLlave: true,
+
+      mensaje: 'Este dispositivo no está autorizado para esta licencia. Cierre y abra la app de nuevo; si sigue, escríbanos al ' + CONFIG.SUPPORT_WHATSAPP_DISPLAY + '.',
+
+    };
+
+  }
+
+  anotarAvisoLlave_(codigo, accion, motivo);
+
+  return null;
+
+}
+
+
+
+/** Transición: anota (máximo una vez cada 6 horas por código) quién llega sin llave. */
+
+function anotarAvisoLlave_(codigo, accion, motivo) {
+
+  try {
+
+    const cache = CacheService.getScriptCache();
+
+    const ck = 'aviso_llave_' + codigo;
+
+    if (cache.get(ck)) return;
+
+    cache.put(ck, '1', 21600);
+
+    const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+
+    let sheet = ss.getSheetByName(LLAVES_AVISO_SHEET_NAME_);
+
+    if (!sheet) {
+
+      sheet = ss.insertSheet(LLAVES_AVISO_SHEET_NAME_);
+
+      sheet.getRange(1, 1, 1, LLAVES_AVISO_HEADERS_.length).setValues([LLAVES_AVISO_HEADERS_]);
+
+    }
+
+    sheet.appendRow([new Date(), codigo, String(accion || ''), motivo]);
+
+  } catch (err) { /* el aviso nunca bloquea */ }
+
 }
 
 // ─── Plan PYME: roles jefe y técnico (pestaña "Técnicos") ──────────────────

@@ -88,11 +88,12 @@ test('con "LIBERAR" borra la fila de Dispositivos, vacía DEVICE_ID y deja regis
 
 test('después de liberar, un celular nuevo entra; antes quedaba bloqueado', () => {
   const { sb } = load();
-  const antes = sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-nuevo-0002', null);
-  assert.strictEqual(antes.ok, false);
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-nuevo-0002').ok, true, 'Pro: 2.º celular');
+  const antes = sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-otro-0003');
+  assert.strictEqual(antes.ok, false, 'Pro: el 3.º no entra');
   sb.liberarCupoAparato('ARPA-PRO-AAA', 'cel-viejo-0001', 'LIBERAR');
-  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-nuevo-0002', null).ok, true);
-  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-otro-0003', null).ok, false, 'sigue habiendo 1 solo cupo');
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-otro-0003').ok, true);
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-cuarto-004').ok, false, 'sigue habiendo 2 cupos');
 });
 
 test('libera solo UN celular de un plan con varios y no toca las otras licencias', () => {
@@ -134,6 +135,40 @@ test('es solo para el administrador: la web (doGet/doPost) no la ofrece', () => 
 test('el script explica dónde se guardan los aparatos (Dispositivos y DEVICE_ID de la hoja de licencias)', () => {
   assert.match(src, /CUPOS DE APARATOS/);
   assert.match(src, /Pestaña "Dispositivos"/);
+  assert.match(src, /nombre desconocido/);
   assert.match(src, /columna DEVICE_ID/);
   assert.match(src, /liberarCupoAparato\(\)/);
+});
+
+// ─── Límites 2/4/8 y plan desconocido ────────────────────────────────────────
+function llenar(sb, plan, codigo, n) {
+  const res = [];
+  for (let i = 1; i <= n; i++) res.push(sb.checkAndRegisterDevice_(codigo, plan, 'dispositivo-' + codigo + '-' + i).ok);
+  return res;
+}
+
+test('límites: Técnico 2, Pro 2, PYME 4, White Label 8 (con los nombres que escribe Arlen)', () => {
+  const { sb } = load();
+  const casos = [['Técnico', 2], ['Pro', 2], ['PYME', 4], ['White Label', 8], ['tecnico', 2], ['pyme', 4], ['white label', 8], ['Técnico Independiente', 2]];
+  casos.forEach(([plan, max], k) => {
+    const cod = 'ARPA-X' + k + '-AAAA';
+    const r = llenar(sb, plan, cod, max + 1);
+    assert.deepStrictEqual(r, Array(max).fill(true).concat([false]), plan + ': entran ' + max + ' y el siguiente no');
+  });
+});
+
+test('plan desconocido: límite más bajo (2), nunca sin límite, y queda registrado', () => {
+  const { sb, hojas } = load();
+  const r = llenar(sb, 'Plan Raro 9', 'ARPA-RARO-AAAA', 5);
+  assert.deepStrictEqual(r, [true, true, false, false, false]);
+  const vacio = llenar(sb, '', 'ARPA-VACIO-AAAA', 3);
+  assert.deepStrictEqual(vacio, [true, true, false]);
+  const debug = (hojas.Debug && hojas.Debug.values) || [];
+  assert.ok(debug.some((f) => String(f[1]) === 'device_check_plan_desconocido' && /Plan Raro 9/.test(String(f[2]))), 'queda en la pestaña Debug');
+});
+
+test('no cambia lo que ya existía: fundador y pruebas gratis siguen sin límite de aparatos', () => {
+  const { sb } = load();
+  assert.ok(llenar(sb, 'Founder', 'ARPA-FOUNDER-X', 12).every(Boolean));
+  assert.ok(llenar(sb, 'Free', 'ARPA-FREE-ZZZ', 12).every(Boolean));
 });
