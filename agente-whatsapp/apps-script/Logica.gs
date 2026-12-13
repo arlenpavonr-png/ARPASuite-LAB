@@ -248,6 +248,12 @@ function decidirHandoff_(texto, ctx) {
     ['iva_credito', function () {
       return /(\biva\b|\baddi\b|credito|financ|\bcuotas?\b|a plazos|impuesto|factur)/.test(t);
     }],
+    // Precios (Gerente General, 13-dic-2026): plantilla fija por país, la escribe el código y no el modelo.
+    ['precios', function () {
+      if (/(comprar|compro|pagar|\bpago\b|lo quiero|la quiero|me lo llevo|enlace|\blink\b|ya pague)/.test(t)) return false;
+      if (/(instal|mano de obra|visita|cotizacion|cotizar)/.test(t) && !/(plan|licencia|arpa)/.test(t)) return false;
+      return /(cuanto (cuesta|cuestan|vale|valen|sale|cobran|es|seria|me sale)|precios?\b|\bcostos?\b|\bplanes\b|tarifas?|\bvalor\b)/.test(t);
+    }],
     ['medidas_con_fotos', function () {
       return !!ctx.tieneFotos && /\d+([.,]\d+)?\s*(x|por)\s*\d+|\d+([.,]\d+)?\s*(m|mt|mts|metros|cm)\b/.test(t);
     }]
@@ -256,7 +262,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
-    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
+    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos', 'precios'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
@@ -558,8 +564,34 @@ function tipoPuertaEn_(texto) {
 }
 
 /** Respuesta fija, sin Claude, para ciertos casos (persona, IVA o crédito). '' si no aplica. */
-function respuestaFija_(negocio, handoff) {
-  return (handoff && (negocio.respuestasFijas || {})[handoff]) || '';
+function respuestaFija_(negocio, handoff, pais) {
+  var f = handoff && (negocio.respuestasFijas || {})[handoff];
+  if (typeof f === 'function') return f(pais) || '';
+  return f || '';
+}
+
+/**
+ * Plantilla fija de precios (Gerente General, 13-dic-2026): 1 línea de introducción + 3 planes = 4 líneas.
+ * Solo valores aprobados. México: MXN; Perú: soles; Colombia: COP; los demás países y si no se sabe: USD.
+ */
+function textoPreciosArpaSuite_(pais) {
+  var v = {
+    'México': ['$1,535 MXN', '$3,515 MXN', '$6,160 MXN'],
+    'Perú': ['S/ 307', 'S/ 703', 'S/ 1,232'],
+    'Colombia': ['$340.000 COP', '$779.000 COP', '$1.365.000 COP']
+  }[pais] || ['83 USD', '190 USD', '333 USD'];
+  return ['Son pagos únicos, sin mensualidades:',
+    'Técnico (1 persona): ' + v[0],
+    'PYME (equipos): ' + v[1],
+    'White Label (distribuidores): ' + v[2]].join('\n');
+}
+
+/** Saludo inicial (hola, quiero ver ARPA Suite, prueba): primer mensaje del cliente, corto y sin compra ni queja. */
+function esSaludoInicial_(texto, historial) {
+  if ((historial || []).some(function (f) { return f.rol === 'cliente'; })) return false;
+  var t = normalizar_(texto);
+  if (!t || t.length > 70) return false;
+  return /^(hola|holi|buenas|buenos dias|buen dia|buenas tardes|buenas noches|hey|quiero ver|quiero (la |mi |una )?(prueba|muestra|demo)|prueba|muestra|informacion|info\b|me interesa|ayuda)/.test(t);
 }
 
 var MOTIVOS_LEGIBLES = {
@@ -580,6 +612,7 @@ var MOTIVOS_LEGIBLES = {
   handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
   handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
   handoff_aparatos: 'preguntó cuántos aparatos puede usar (respuesta fija)',
+  handoff_precios: 'preguntó los precios (plantilla fija por país)',
   formato_danado: 'la respuesta de Claude llegó con el formato dañado y no se envió; salió el mensaje fijo',
   prohibida_trato_informal: 'la respuesta usó un trato informal (don, doña, amigo, parcero) y no se envió',
   prohibida_precio_pais_distinto: 'la respuesta dio precios pero el cliente dice estar en otro país que el de su número (no se envió)',
@@ -748,8 +781,11 @@ function construirSistema_(negocio, ctx) {
     lineas.push('- En su ÚLTIMO mensaje el cliente habla de: ' + ctx.tipoPuerta + '. Responda sobre ese tipo de puerta; ' +
       'no siga con modelos ni tipos de puerta de mensajes anteriores.');
   }
+  if (ctx.saludo) {
+    lineas.push('- Es el PRIMER mensaje del cliente (un saludo). Responda SOLO: bienvenida breve, la prueba gratis de 7 días (con el enlace) y UNA pregunta: ¿a qué oficio se dedica? NO use la marca ' + MARCA_HANDOFF + ' ni diga "Le paso su caso a Arlen".');
+  }
   if (ctx.yaPasado) {
-    lineas.push('- Arlen YA tiene el caso de este cliente (se le pasó antes en esta conversación). NO use la marca ' + MARCA_HANDOFF + ' ni repita "Le paso su caso a Arlen". Responda usted lo que pueda; si hace falta, diga solo que Arlen ya tiene su caso y le responde.');
+    lineas.push('- Arlen YA tiene el caso de este cliente (se le pasó antes en esta conversación). NO haga preguntas nuevas ni pida datos otra vez. NO use la marca ' + MARCA_HANDOFF + ' ni repita "Le paso su caso a Arlen". Responda usted lo que pueda; si hace falta, diga solo que Arlen ya tiene su caso y le responde.');
   }
   if (ctx.handoff) {
     // (formato de 2 campos: ver al final)
@@ -919,8 +955,8 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   var marca = String(textoClaude || '').indexOf(MARCA_HANDOFF) !== -1;
   var limpio = limpiarRespuesta_(textoClaude);
   // Si ya se le pasó el caso a Arlen, se quita la frase "le paso su caso a Arlen..." por si Claude la repite (una sola vez por conversación).
-  if (plan && plan.yaPasado) {
-    var sinFrase = limpio.replace(/[^.!?\n]*\bpaso (su|el) caso a Arlen[^.!?\n]*[.!?]?/gi, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (plan && (plan.yaPasado || plan.sinHandoff)) {
+    var sinFrase = limpio.replace(/[^.!?\n]*(?<![A-Za-zÁ-ú])(paso|pase|pasé|pasare|pasaré|pasamos|traslado|trasladé|comparto|derivo|escalo|reenvio|reenvío)(?![A-Za-zÁ-ú])[^.!?\n]*\bArlen[^.!?\n]*[.!?]?/gi, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     limpio = sinFrase || 'Arlen ya tiene su caso y le responde lo antes posible.';
   }
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
@@ -937,7 +973,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     return { enviar: respaldo, handoff: true, bloqueada: !!limpio, motivos: filtro.motivos.length ? filtro.motivos : ['respuesta_vacia'], nota: nota };
   }
   // Ya se le pasó el caso a Arlen en esta conversación: no se repite ni el aviso ni la frase (Gerente General, 13-dic-2026).
-  var handoff = plan && plan.yaPasado ? false : (marca || !!(plan && plan.handoff));
+  var handoff = plan && (plan.yaPasado || plan.sinHandoff) ? false : (marca || !!(plan && plan.handoff));
   if (handoff && !/arlen/i.test(limpio)) {
     limpio += '\n' + (negocio.fraseHandoff || 'Le paso su caso a Arlen, que le responde ') + cuando + '.';
   }

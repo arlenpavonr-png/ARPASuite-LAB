@@ -249,7 +249,7 @@ function cerebroArpaSuite_() {
   '',
   'CÓMO SE PAGA',
   '- FUERA DE COLOMBIA (México, Perú, Chile, Ecuador, EE. UU. y los demás): mándele el enlace de compra de Gumroad del plan que quiere. Técnico: ' + GUMROAD_TECNICO + ' ; PYME: ' + GUMROAD_PYME + ' ; White Label: ' + GUMROAD_WHITE_LABEL + ' . Si no sabe qué plan quiere, pregúntelo antes (un solo enlace por mensaje).',
-  '- SI DICE "YA PAGUÉ" (por Gumroad o por otro medio): UNA sola respuesta corta: agradézcale con calidez, pregúntele qué plan compró SOLO si no lo sabe, y dígale que Arlen activa su licencia (sin prometer plazo ni hora) y pase el caso a Arlen. NO se disculpe ni diga "disculpe la molestia": no pasó nada malo. Si después escribe "hola" o "no me llega", NO repita lo mismo ni vuelva a preguntar el plan: dígale en una línea que Arlen ya tiene su caso.',
+  '- SI DICE "YA PAGUÉ" (por Gumroad o por otro medio): UNA sola respuesta corta: agradézcale con calidez, pregúntele qué plan compró SOLO si no lo sabe (y pida el correo de la compra solo si hace falta para activar la licencia), y dígale que Arlen activa su licencia (sin prometer plazo ni hora) y pase el caso a Arlen. NO se disculpe ni diga "disculpe la molestia": no pasó nada malo. Si después escribe "hola" o "no me llega", NO repita lo mismo ni vuelva a preguntar el plan: dígale en una línea que Arlen ya tiene su caso.',
   '- No diga en qué moneda cobra Gumroad ni cómo lo ve su banco, ni cuánto tarda en llegar la licencia: si pregunta eso, o si dice que ya pagó y no le llegó la licencia, pase el caso a Arlen.',
   '- EN COLOMBIA (Nequi o transferencia): usted NO da enlaces de pago, números de cuenta ni datos bancarios. Diga que le pasa el caso a Arlen, que le da los datos para pagar y activa su licencia, y pase el caso.',
   '- Al cliente NO le diga "fuera de México", "fuera de Colombia" ni de qué país es: solo "el pago se hace por este enlace de Gumroad".',
@@ -332,6 +332,8 @@ var NEGOCIOS = {
     pausaPersona: true,
     respuestasFijas: {
       persona: 'Con gusto, le paso su caso a Arlen, que le responde lo antes posible.',
+      // Gerente General, 13-dic-2026: los precios los escribe el código (plantilla fija por país), no el modelo.
+      precios: function (pais) { return textoPreciosArpaSuite_(pais); },
       // Arlen, 6-dic-2026: ARPA Suite no tiene descuentos ni devoluciones; para eso son los 7 días gratis. No pasan a Arlen.
       descuento: 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.',
       devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.',
@@ -343,7 +345,7 @@ var NEGOCIOS = {
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.
-    sinAvisoFija: ['descuento', 'devolucion', 'link_pago', 'excel', 'aparatos'],
+    sinAvisoFija: ['descuento', 'devolucion', 'link_pago', 'excel', 'aparatos', 'precios'],
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
     respuestaJson: true,
@@ -355,7 +357,7 @@ var NEGOCIOS = {
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion'],
+    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion', 'precios'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',
