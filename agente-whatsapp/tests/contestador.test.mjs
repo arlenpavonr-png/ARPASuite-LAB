@@ -1286,3 +1286,12 @@ test('v39: respuesta fija de aparatos (texto exacto del Gerente) y cuándo NO se
   assert.notEqual(h('puedo cambiar de celular y seguir con mi licencia?'), 'aparatos');
   assert.notEqual(h('la firma del cliente se hace en el celular?'), 'aparatos');
 });
+
+test('v39: cerebro — ronda 4: Colombia sin pasar por precio, "cómo cotiza" una vez, "ya pagué" una respuesta, molesto sin prueba gratis, precios en 4 líneas', () => {
+  const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
+  assert.ok(/EN COLOMBIA, preguntar el precio NO pasa a Arlen/.test(c));
+  assert.ok(/MÁXIMO UNA vez por conversación, aunque no se la responda/.test(c));
+  assert.ok(/UNA sola respuesta corta: agradézcale/.test(c) && /sin prometer plazo ni hora/.test(c));
+  assert.ok(/NO le ofrezca la prueba gratis ni le venda nada/.test(c));
+  assert.ok(/FORMATO FIJO, máximo 4 líneas: una línea corta de introducción y una línea por plan/.test(c));
+});
