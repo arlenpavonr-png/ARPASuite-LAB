@@ -1295,3 +1295,57 @@ test('v39: cerebro — ronda 4: Colombia sin pasar por precio, "cómo cotiza" un
   assert.ok(/NO le ofrezca la prueba gratis ni le venda nada/.test(c));
   assert.ok(/FORMATO FIJO, máximo 4 líneas: una línea corta de introducción y una línea por plan/.test(c));
 });
+
+test('v40: plantilla fija de precios por país (4 líneas, valores aprobados)', () => {
+  const p = (x) => gs.textoPreciosArpaSuite_(x);
+  assert.equal(p('Colombia'), 'Son pagos únicos, sin mensualidades:\nTécnico (1 persona): $340.000 COP\nPYME (equipos): $779.000 COP\nWhite Label (distribuidores): $1.365.000 COP');
+  assert.ok(/\$1,535 MXN/.test(p('México')) && /\$3,515 MXN/.test(p('México')) && /\$6,160 MXN/.test(p('México')));
+  assert.ok(/S\/ 307/.test(p('Perú')) && /S\/ 703/.test(p('Perú')) && /S\/ 1,232/.test(p('Perú')));
+  for (const otro of ['Argentina', '', 'Chile']) assert.ok(/83 USD/.test(p(otro)) && /190 USD/.test(p(otro)) && /333 USD/.test(p(otro)));
+  assert.equal(p('México').split('\n').length, 4);
+  assert.ok(!/gumroad|http/i.test(p('México')));
+});
+
+test('v40: regla "precios": solo preguntas de precio, no compra ni instalar la app', () => {
+  const d = (t, pais = 'México') => gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais }).motivo;
+  assert.equal(d('hola, soy cerrajero en Monterrey, cuánto cuesta'), 'precios');
+  assert.equal(d('qué precios tienen?'), 'precios');
+  assert.notEqual(d('quiero comprar el plan técnico'), 'precios');
+  assert.notEqual(d('¿Cuánto cuesta instalar la app?'), 'precios');
+  assert.equal(d('quiero comprar el de equipos, cómo pago', 'Colombia'), 'compra');
+});
+
+test('v40: saludo inicial y frase "pasar a Arlen" dicha con otras palabras', () => {
+  assert.equal(gs.esSaludoInicial_('Hola', []), true);
+  assert.equal(gs.esSaludoInicial_('quiero ver Arpasuite', []), true);
+  assert.equal(gs.esSaludoInicial_('Hola', [{ rol: 'cliente', texto: 'x' }]), false);
+  assert.equal(gs.esSaludoInicial_('tengo un problema con la licencia que compré ayer y no funciona', []), false);
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const r = gs.revisarRespuesta_(NEG, J('Bienvenido. Pruebe 7 días gratis. Le paso el caso a Arlen. ¿A qué oficio se dedica?'), { sinHandoff: true }, 'hoy');
+  assert.equal(r.handoff, false);
+  assert.ok(!/Arlen/.test(r.enviar) && /oficio/.test(r.enviar));
+  const r2 = gs.revisarRespuesta_(NEG, J('Lamento lo ocurrido. Pasaré su caso a Arlen para que lo revise. ¿Qué pasó?'), { yaPasado: true }, 'hoy');
+  assert.ok(!/Arlen/.test(r2.enviar));
+});
+
+test('v40: flujo completo Colombia — precio sin Claude ni aviso; comprar pasa una vez; molesto/persona después no repiten', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: J('[ARLEN] Perfecto. Le paso su caso a Arlen, que le da los datos para pagar y activa su licencia.') }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2026, 11, 13, 16);
+  const cli = '573001112233';
+  const enviar = (t) => { ent.estado.reloj += 60000; sim.postear(ent, sim.texto(ent, cli, 'Cliente', t)); };
+  const alCliente = () => ent.estado.enviados.filter((m) => m.to === cli).map((m) => m.texto);
+  const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').length;
+  enviar('cuánto cuesta');
+  assert.equal(ent.estado.llamadasClaude.length, 0, 'el precio lo escribe el código, no Claude');
+  assert.equal(alCliente()[0], gs.textoPreciosArpaSuite_('Colombia'));
+  assert.equal(avisos(), 0, 'preguntar el precio no avisa a Arlen');
+  enviar('listo, quiero comprar el de equipos, cómo pago');
+  assert.equal(avisos(), 1, 'al querer comprar, un aviso');
+  assert.ok(/Le paso su caso a Arlen/.test(alCliente()[1]));
+  enviar('quiero hablar con una persona');
+  assert.equal(avisos(), 1, 'no hay un segundo aviso');
+  assert.ok(!/Le paso su caso a Arlen/.test(alCliente()[2]));
+  assert.ok(/Arlen ya tiene su caso/.test(alCliente()[2]));
+});

@@ -188,12 +188,19 @@ function procesarEvento_(ev, config, ahoraMs) {
 
   // plan.accion === 'responder'
   // Aviso a Arlen y "Le paso su caso": UNA sola vez por conversación (Gerente General, 13-dic-2026). Pedir una persona sí avisa siempre.
-  var yaPasado = plan.handoff !== 'persona' && yaSePasoAArlen_(vigente);
+  var yaPasado = yaSePasoAArlen_(vigente);
   if (yaPasado) plan.yaPasado = true;
-  // Persona, IVA o crédito: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
-  var fija = respuestaFija_(negocio, plan.handoff);
+  var paisNum = paisParaNegocio_(negocio, ev);
+  var paisDicho = negocio.usaPais
+    ? paisDichoDistinto_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']), paisNum) : '';
+  // Si dice estar en otro país, la plantilla de precios no va: sigue el camino de "sin precios" y Arlen confirma.
+  if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
+  // Persona, IVA, crédito, precios...: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
+  var fija = respuestaFija_(negocio, plan.handoff, paisNum);
+  // Pide una persona y Arlen ya tiene el caso: un solo aviso (la pausa del chat sí se aplica).
+  if (fija && plan.handoff === 'persona' && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) {
-    var avisaFija = (negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1 && !yaPasado;
+    var avisaFija = (negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1 && (!yaPasado || (plan.handoff === 'persona' && !negocio.usaPais));
     entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija' + (avisaFija ? ',' + MARCA_PASADO_A_ARLEN : ''), hoja, ahoraMs);
     // Si pide una persona el aviso sale siempre, aunque ya se haya avisado hace poco por ese chat.
     if (avisaFija) {
@@ -215,15 +222,15 @@ function procesarEvento_(ev, config, ahoraMs) {
     return plan;
   }
   // País que dice el cliente distinto al de su número: sin precios (regla de código) y se pasa a Arlen.
-  var paisNum = paisParaNegocio_(negocio, ev);
-  var paisDicho = negocio.usaPais
-    ? paisDichoDistinto_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']), paisNum) : '';
   if (paisDicho) {
     plan.sinPrecios = true;
     if (!plan.handoff) { plan.handoff = 'pais_distinto'; plan.motivo = 'handoff_pais_distinto'; }
   }
+  // Saludo inicial: solo bienvenida, prueba gratis y la pregunta del oficio; nunca "le paso su caso".
+  var saludo = !plan.handoff && esSaludoInicial_(ev.texto, vigente);
+  if (saludo) plan.sinHandoff = true;
   var sistema = construirSistema_(negocio, {
-    yaPasado: yaPasado,
+    yaPasado: yaPasado, saludo: saludo,
     fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
     nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto),
     pais: paisNum, paisDistinto: paisDicho

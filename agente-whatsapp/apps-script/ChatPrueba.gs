@@ -61,18 +61,22 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var h = decidirHandoff_(ultimo.texto, { tieneFotos: tieneFotos, reglas: negocio.reglasHandoff, pais: pais });
   var plan = { handoff: h.pasar ? h.motivo : '' };
   // Igual que en el robot real: una sola vez por conversación (pedir una persona sí avisa siempre).
-  var yaPasado = plan.handoff !== 'persona' && yaSePasoEnTextos_(historial);
+  var yaPasado = yaSePasoEnTextos_(historial);
   if (yaPasado) plan.yaPasado = true;
-  var fija = respuestaFija_(negocio, plan.handoff);
-  if (fija) return { texto: fija, nota: 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
   var paisDicho = negocio.usaPais
     ? paisDichoDistinto_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }), pais) : '';
+  if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
+  var fija = respuestaFija_(negocio, plan.handoff, pais);
+  if (fija && plan.handoff === 'persona' && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
+  if (fija) return { texto: fija, nota: (negocio.sinAvisoFija || []).indexOf(plan.handoff) !== -1 || yaPasado ? 'Respuesta fija. No avisa a Arlen.' : 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
   if (paisDicho) {
     plan.sinPrecios = true;
     if (!plan.handoff) plan.handoff = 'pais_distinto';
   }
+  var saludo = !plan.handoff && esSaludoInicial_(ultimo.texto, historial.slice(0, -1));
+  if (saludo) plan.sinHandoff = true;
   var sistema = construirSistema_(negocio, {
-    yaPasado: yaPasado,
+    yaPasado: yaPasado, saludo: saludo,
     fecha: fechaLegible_(ahora), enHorario: horario.enHorario, cuando: horario.cuando, handoff: plan.handoff,
     tipoPuerta: tipoPuertaEn_(ultimo.texto), pais: pais, paisDistinto: paisDicho
   });
