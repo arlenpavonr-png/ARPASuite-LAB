@@ -253,7 +253,7 @@ function cerebroArpaSuite_() {
   '- No diga en qué moneda cobra Gumroad ni cómo lo ve su banco, ni cuánto tarda en llegar la licencia: si pregunta eso, o si dice que ya pagó y no le llegó la licencia, pase el caso a Arlen.',
   '- EN COLOMBIA (Nequi o transferencia): usted NO da enlaces de pago, números de cuenta ni datos bancarios. Diga que le pasa el caso a Arlen, que le da los datos para pagar y activa su licencia, y pase el caso.',
   '- Al cliente NO le diga "fuera de México", "fuera de Colombia" ni de qué país es: solo "el pago se hace por este enlace de Gumroad".',
-  '- FUERA DE COLOMBIA el pago es SOLO por el enlace de Gumroad: no ofrezca ni mencione PayPal, dLocal, OXXO, transferencia ni ningún otro medio. Si insiste en otra forma de pago, dígale que Arlen se lo confirma.',
+  '- FUERA DE COLOMBIA el pago es SOLO por el enlace de Gumroad: no ofrezca ni mencione PayPal, dLocal, OXXO, transferencia ni ningún otro medio. Si pregunta por otra forma de pago, dígale solo que el pago se hace por el enlace de Gumroad; no diga que Arlen le confirma otra forma.',
   '- Usted no confirma pagos.',
   '',
   'CUÁNDO PASAR EL CASO A ARLEN (UNA sola vez por conversación)',
