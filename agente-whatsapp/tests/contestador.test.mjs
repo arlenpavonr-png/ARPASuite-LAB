@@ -1211,3 +1211,31 @@ test('v39: el chat de prueba acepta ?tel= (solo dígitos) para simular el país 
   const html = String(gs.HTML_CHAT_PRUEBA.join ? gs.HTML_CHAT_PRUEBA.join('\n') : gs.HTML_CHAT_PRUEBA);
   assert.ok(html.includes('TEL="__TEL__"') && html.includes('responderPrueba(TOKEN,hist,NEGOCIO,TEL||undefined)'));
 });
+
+test('v39: aviso a Arlen cuando se descarta un mensaje de más de 120 minutos', () => {
+  assert.equal(gs.textoAvisoMensajeViejo_('573001112233', 'Hola, quiero ver  ARPA Suite'), 'Mensaje viejo descartado de +573001112233: Hola, quiero ver ARPA Suite');
+  assert.equal(gs.textoAvisoMensajeViejo_('573001112233', ''), 'Mensaje viejo descartado de +573001112233: (sin texto)');
+  assert.ok(gs.textoAvisoMensajeViejo_('1', 'x'.repeat(500)).length < 260);
+});
+
+test('v39: flujo completo — mensaje de más de 120 min: no se contesta y Arlen recibe 1 aviso por hora por cliente', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: J('Hola') }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557' });
+  const ahora = Date.UTC(2026, 11, 13, 16);
+  ent.estado.reloj = ahora;
+  const viejo = (id, txt) => {
+    const p = sim.texto(ent, '573001112233', 'Cliente', txt);
+    const m = p.entry[0].changes[0].value.messages[0];
+    m.timestamp = String(Math.floor((ahora - 3 * 3600 * 1000) / 1000)); // 3 horas antes
+    m.id = id;
+    return p;
+  };
+  sim.postear(ent, viejo('wamid.v1', 'Hola, quiero ver ARPA Suite'));
+  sim.postear(ent, viejo('wamid.v2', 'Sigo esperando'));
+  assert.equal(ent.estado.llamadasClaude.length, 0, 'no llama a Claude con mensajes viejos');
+  const avisos = ent.estado.enviados.filter((m) => m.to === '573003208557');
+  assert.equal(avisos.length, 1, 'un solo aviso por cliente en la hora');
+  assert.equal(avisos[0].texto, 'Mensaje viejo descartado de +573001112233: Hola, quiero ver ARPA Suite');
+  assert.equal(ent.estado.enviados.filter((m) => m.to === '573001112233').length, 0, 'nada al cliente');
+});
