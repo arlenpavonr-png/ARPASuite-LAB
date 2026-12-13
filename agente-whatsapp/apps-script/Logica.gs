@@ -959,6 +959,18 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     var sinFrase = limpio.replace(/[^.!?\n]*(?<![A-Za-zÁ-ú])(paso|pase|pasé|pasare|pasaré|pasamos|traslado|trasladé|comparto|derivo|escalo|reenvio|reenvío)(?![A-Za-zÁ-ú])[^.!?\n]*\bArlen[^.!?\n]*[.!?]?/gi, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     limpio = sinFrase || 'Arlen ya tiene su caso y le responde lo antes posible.';
   }
+  // Cliente molesto: nada de prueba gratis ni venta (Gerente General, 13-dic-2026). Se quitan esas frases.
+  if (plan && (plan.handoff === 'molesto' || plan.molesto) && negocio.usaPais) {
+    var sinPrueba = limpio.split('\n').map(function (l) {
+      return l.replace(/[^.!?]*(prueb[ae]|probar|gratis|7 d[ií]as)[^.!?]*[.!?]?\s*/gi, '');
+    }).join('\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (sinPrueba) limpio = sinPrueba;
+  }
+  // Pago solo por Gumroad: no se deja abierta "otra forma de pago" (Gerente General, 13-dic-2026).
+  if (negocio.usaPais) {
+    var sinOtra = limpio.replace(/[^.!?\n]*(otra forma|otro medio|otras formas)[^.!?\n]*[.!?]?\s*/gi, '').trim();
+    if (sinOtra) limpio = sinOtra;
+  }
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
   var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);

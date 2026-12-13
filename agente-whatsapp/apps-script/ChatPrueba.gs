@@ -63,6 +63,7 @@ function responderPrueba(token, historial, clave, telPrueba) {
   // Igual que en el robot real: una sola vez por conversación (pedir una persona sí avisa siempre).
   var yaPasado = yaSePasoEnTextos_(historial);
   if (yaPasado) plan.yaPasado = true;
+  if (plan.handoff === 'molesto' || historial.some(function (f) { return f.rol === 'cliente' && decidirHandoff_(f.texto, { reglas: negocio.reglasHandoff, pais: pais }).motivo === 'molesto'; })) plan.molesto = true;
   var paisDicho = negocio.usaPais
     ? paisDichoDistinto_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }), pais) : '';
   if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';

@@ -1349,3 +1349,20 @@ test('v40: flujo completo Colombia — precio sin Claude ni aviso; comprar pasa 
   assert.ok(!/Le paso su caso a Arlen/.test(alCliente()[2]));
   assert.ok(/Arlen ya tiene su caso/.test(alCliente()[2]));
 });
+
+test('v40: molesto sin prueba gratis y sin "otra forma de pago" (código)', () => {
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const r = gs.revisarRespuesta_(NEG, J('Lamento lo ocurrido. Mientras tanto puede probar ARPA Suite gratis por 7 días. ¿Qué pasó exactamente?'), { handoff: 'molesto' }, 'hoy');
+  assert.ok(!/prueb|gratis|7 d/i.test(r.enviar), r.enviar);
+  assert.ok(/Lamento/.test(r.enviar) && /¿Qué pasó/.test(r.enviar));
+  const r2 = gs.revisarRespuesta_(NEG, J('El pago es solo por Gumroad. Si necesita otra forma, Arlen se lo confirma.'), {}, 'hoy');
+  assert.equal(r2.enviar, 'El pago es solo por Gumroad.');
+  const r3 = gs.revisarRespuesta_(NEG, J('Con gusto. Puede probarla 7 días gratis.'), {}, 'hoy');
+  assert.ok(/7 días gratis/.test(r3.enviar), 'fuera de molesto la prueba sí se ofrece');
+});
+
+test('v40: tras un mensaje molesto, ningún mensaje siguiente de ese chat ofrece la prueba gratis', () => {
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const r = gs.revisarRespuesta_(NEG, J('Con gusto le ayudo. Puede probar la app 7 días gratis. ¿Qué licencia tiene?'), { molesto: true }, 'hoy');
+  assert.ok(!/prueb|gratis/i.test(r.enviar) && /¿Qué licencia/.test(r.enviar), r.enviar);
+});
