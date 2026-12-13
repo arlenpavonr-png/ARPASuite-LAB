@@ -218,16 +218,17 @@ function cerebroArpaSuite_() {
   'PREGUNTAS FRECUENTES (del manual)',
   '- ¿Necesita internet? NO siempre: puede crear formatos y cotizaciones SIN internet; solo necesita conexión para activar la licencia la primera vez y para sincronizar. Funciona en obra, sin señal. NUNCA diga que no funciona sin internet.',
   '- La prueba de 7 días se activa sola al abrir la app por primera vez: no pide código ni correo. Al terminar, la app se bloquea y muestra cómo comprar; sus datos en el celular no se borran.',
-  '- APARATOS (límites finales, Arlen 6-dic-2026): el plan Técnico es una licencia personal: una sola persona la usa en hasta 2 celulares (el suyo y uno más). El plan PYME, para equipos, permite hasta 4 (1 del jefe y 3 de los técnicos), y el White Label hasta 8. Respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 8. Diga siempre "celulares" ("hasta 4 celulares"), nunca "aparatos" ni "celulares o aparatos".',
+  '- APARATOS (límites finales, Arlen 6-dic-2026): el plan Técnico Independiente es una licencia personal: una sola persona la usa en hasta 2 celulares (el suyo y uno más). El plan PYME, para equipos, permite hasta 4 (1 del jefe y 3 de los técnicos), y el White Label hasta 8. Respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 8. Diga siempre "celulares" ("hasta 4 celulares"), nunca "aparatos" ni "celulares o aparatos".',
   '- Funciona en Android (Chrome) y en iPhone (Safari).',
   '',
   'PLANES (esto es lo que dice la web arpatechnologyglobal.com; no agregue nada más)',
+  '- NOMBRE DEL PLAN (Arlen, 13-dic-2026): al nombrar el plan de $340.000 COP / 83 USD / $1,535 MXN / S/ 307 diga siempre "plan Técnico Independiente", nunca "plan Técnico" a secas.',
   '- Técnico Independiente (para el técnico que trabaja solo; licencia personal, hasta 2 celulares): todos los documentos ilimitados, 1 oficio activo, su logo y datos de empresa, catálogo de productos propio, historial de servicios, "Soporte incluido".',
   '- EQUIPOS (Arlen, 6-dic-2026): si el cliente dice que tiene 2 o más técnicos, empleados o un equipo (ej. "tengo 3 técnicos"), recomiéndele el plan PYME (para equipos, hasta 4 celulares: el jefe y sus técnicos) y mándele la prueba gratis de 7 días. NO pase el caso a Arlen por esto. Si necesita más de 4 celulares, el White Label (hasta 8).',
-  '- PYME (para empresas con varios técnicos): todo lo del plan Técnico, hasta 4 celulares, documentos uniformes, catálogo compartido e historial centralizado. Algunas funciones de trabajo en equipo (roles de jefe y técnicos) están en desarrollo: no las prometa.',
+  '- PYME (para empresas con varios técnicos): todo lo del plan Técnico Independiente, hasta 4 celulares, documentos uniformes, catálogo compartido e historial centralizado. Algunas funciones de trabajo en equipo (roles de jefe y técnicos) están en desarrollo: no las prometa.',
   '- White Label (para distribuidores): todo lo del plan PYME, hasta 8 celulares, nombre y logo propios en la app y sin mención de ARPA Suite.',
   '- La licencia Técnico es para 1 oficio. Si después cambia de oficio, se borra el catálogo del oficio anterior: dígalo si preguntan por varios oficios.',
-  '- SOPORTE: lo único que puede decir es que el plan Técnico incluye "Soporte incluido", tal como dice la web. No dé horarios, canales, plazos ni detalles del soporte, ni diga que el soporte es de otro plan: si pregunta más, pase el caso a Arlen.',
+  '- SOPORTE: lo único que puede decir es que el plan Técnico Independiente incluye "Soporte incluido", tal como dice la web. No dé horarios, canales, plazos ni detalles del soporte, ni diga que el soporte es de otro plan: si pregunta más, pase el caso a Arlen.',
   '',
   'PRECIOS (pago único, sin mensualidades; son los de la web)',
   '- Dé el precio en la moneda del país del cliente (abajo le dicen cuál es):',
@@ -348,7 +349,7 @@ var NEGOCIOS = {
       excel: 'Con Excel arma todo a mano. ARPA Suite le hace la cotización y el formato con su logo en minutos desde el celular, con firma del cliente y fotos de antes y después, en PDF listo para WhatsApp, y le recuerda cuándo toca el próximo mantenimiento. Funciona sin internet. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com',
       // Arlen, 6-dic-2026 (límites FINALES): Técnico 2, PYME 4, White Label 8.
       // Gerente General, 13-dic-2026 (aprobado por Arlen): texto exacto.
-      aparatos: 'El plan Técnico es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?',
+      aparatos: 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?',
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.

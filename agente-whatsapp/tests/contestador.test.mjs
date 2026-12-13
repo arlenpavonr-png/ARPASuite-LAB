@@ -866,7 +866,7 @@ test('ARPA Suite v34/v36: Excel y aparatos con respuesta fija sin avisar; el cli
   for (const q of ['¿Puedo usarla en 12 celulares?', '¿Se puede usar en nueve dispositivos?', 'Necesito más de 8 celulares', 'Tengo un computador en la oficina']) {
     assert.notEqual(gs.decidirHandoff_(q, { reglas, pais: 'Perú' }).motivo, 'aparatos', q);
   }
-  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
   assert.match(gs.motivoLegible_('handoff_aparatos,respuesta_fija'), /aparatos/);
   const c = gs.cerebroArpaSuite_();
   assert.match(c, /SOLO pase el caso si pide MÁS de 8/);
@@ -1282,7 +1282,7 @@ test('v39: chat de prueba — deduce "ya se pasó a Arlen" del texto de las resp
 });
 
 test('v39: respuesta fija de aparatos (texto exacto del Gerente) y cuándo NO se dispara', () => {
-  assert.equal(AS.respuestasFijas.aparatos, 'El plan Técnico es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  assert.equal(AS.respuestasFijas.aparatos, 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
   const h = (t) => gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais: 'México' }).motivo;
   assert.equal(h('cuántos celulares puedo usar con cada plan?'), 'aparatos');
   assert.notEqual(h('puedo cambiar de celular y seguir con mi licencia?'), 'aparatos');
@@ -1444,4 +1444,12 @@ test('v45: devolución también por arrepentimiento, cancelar, anular, mi plata;
   // No debe confundirse con otras cosas.
   assert.notEqual(gs.decidirHandoff_('¿Cómo hago una cotización?', { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'devolucion');
   assert.notEqual(gs.decidirHandoff_('¿y si me arrepiento?', {}).motivo, 'devolucion'); // solo ARPA Suite
+});
+
+test('v46: el plan de $340.000 se llama "plan Técnico Independiente" y el texto de aparatos lo usa', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  const c = AS.cerebro();
+  assert.ok(/siempre "plan Técnico Independiente", nunca "plan Técnico" a secas/.test(c));
+  assert.ok(!/el plan Técnico es una|todo lo del plan Técnico,|plan Técnico incluye/.test(c));
 });
