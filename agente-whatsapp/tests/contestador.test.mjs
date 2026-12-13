@@ -1239,3 +1239,37 @@ test('v39: flujo completo — mensaje de más de 120 min: no se contesta y Arlen
   assert.equal(avisos[0].texto, 'Mensaje viejo descartado de +573001112233: Hola, quiero ver ARPA Suite');
   assert.equal(ent.estado.enviados.filter((m) => m.to === '573001112233').length, 0, 'nada al cliente');
 });
+
+test('v39: "pasar a Arlen" una sola vez por conversación (unidad)', () => {
+  assert.equal(gs.yaSePasoAArlen_([{ nota: 'handoff_compra,pasado_a_arlen' }]), true);
+  assert.equal(gs.yaSePasoAArlen_([{ nota: 'x' }, { nota: '' }]), false);
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const r = gs.revisarRespuesta_(NEG, J('[ARLEN] Claro, le ayudo con eso.'), { yaPasado: true, handoff: 'molesto' }, 'hoy mismo');
+  assert.equal(r.handoff, false);
+  assert.ok(!/Le paso su caso/.test(r.enviar));
+  const r2 = gs.revisarRespuesta_(NEG, J('[ARLEN] Claro.'), { handoff: 'molesto' }, 'hoy mismo');
+  assert.equal(r2.handoff, true);
+});
+
+test('v39: flujo completo — dos mensajes molestos: un solo aviso y una sola vez "Le paso su caso a Arlen"', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: J('[ARLEN] Lamento la demora. Le paso su caso a Arlen, que le responde lo antes posible.') }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2026, 11, 13, 16);
+  const cliente = '573001112233';
+  sim.postear(ent, sim.texto(ent, cliente, 'Cliente', 'esto es una porquería, pésimo servicio, nadie me contesta'));
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cliente, 'Cliente', 'sigo molesto, qué desastre'));
+  const alCliente = ent.estado.enviados.filter((m) => m.to === cliente).map((m) => m.texto);
+  assert.equal(alCliente.length, 2);
+  assert.ok(/Le paso su caso a Arlen/.test(alCliente[0]), 'la primera sí');
+  assert.ok(!/Le paso su caso a Arlen/.test(alCliente[1]), 'la segunda no repite la frase');
+  assert.ok(/YA tiene el caso/.test(JSON.stringify(ent.estado.llamadasClaude[1].body.system)), 'la segunda le avisa a Claude');
+});
+
+test('v39: cerebro — tres planes completos, solo Gumroad y respuestas cortas sin cortar frases', () => {
+  const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
+  assert.ok(/SIEMPRE los TRES planes completos/.test(c));
+  assert.ok(/SOLO por el enlace de Gumroad: no ofrezca ni mencione PayPal, dLocal/.test(c));
+  assert.ok(/nunca deje una frase a la mitad/.test(c));
+});

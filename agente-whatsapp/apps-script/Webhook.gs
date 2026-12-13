@@ -187,12 +187,16 @@ function procesarEvento_(ev, config, ahoraMs) {
   }
 
   // plan.accion === 'responder'
+  // Aviso a Arlen y "Le paso su caso": UNA sola vez por conversación (Gerente General, 13-dic-2026). Pedir una persona sí avisa siempre.
+  var yaPasado = plan.handoff !== 'persona' && yaSePasoAArlen_(vigente);
+  if (yaPasado) plan.yaPasado = true;
   // Persona, IVA o crédito: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
   var fija = respuestaFija_(negocio, plan.handoff);
   if (fija) {
-    entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija', hoja, ahoraMs);
+    var avisaFija = (negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1 && !yaPasado;
+    entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija' + (avisaFija ? ',' + MARCA_PASADO_A_ARLEN : ''), hoja, ahoraMs);
     // Si pide una persona el aviso sale siempre, aunque ya se haya avisado hace poco por ese chat.
-    if ((negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1) {
+    if (avisaFija) {
       avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
     }
     pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
@@ -219,6 +223,7 @@ function procesarEvento_(ev, config, ahoraMs) {
     if (!plan.handoff) { plan.handoff = 'pais_distinto'; plan.motivo = 'handoff_pais_distinto'; }
   }
   var sistema = construirSistema_(negocio, {
+    yaPasado: yaPasado,
     fecha: fechaLegible_(ahoraMs), enHorario: horario.enHorario, cuando: horario.cuando,
     nombre: ev.nombre, handoff: plan.handoff, tipoPuerta: tipoPuertaEn_(ev.texto),
     pais: paisNum, paisDistinto: paisDicho
@@ -228,7 +233,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   var resp = responderConReintento_(config, negocio, sistema, mensajes, plan, horario.cuando);
   var claude = resp.claude;
   var revision = resp.revision;
-  var nota = [plan.motivo].concat(resp.reintento ? ['reintento_json'] : [], revision.motivos, claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
+  var nota = [plan.motivo].concat(resp.reintento ? ['reintento_json'] : [], revision.motivos, revision.handoff ? [MARCA_PASADO_A_ARLEN] : [], claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
   var emergencia = revision.bloqueada || revision.motivos.indexOf('respuesta_vacia') !== -1 || revision.motivos.indexOf('formato_danado') !== -1;
   entregar_(config, negocio, ev, emergencia ? marcaEmergencia_(config, ev, revision.enviar) : revision.enviar, nota, hoja, ahoraMs);
   if (revision.handoff) {
