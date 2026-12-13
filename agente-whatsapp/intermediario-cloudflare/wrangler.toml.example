@@ -4,6 +4,7 @@
 #   npx wrangler secret put META_APP_SECRET
 #   npx wrangler secret put APPS_SCRIPT_URL
 #   npx wrangler secret put RELAY_TOKEN
+#   npx wrangler secret put D360_TOKEN   (solo si se usa 360dialog; ruta /d360?token=...)
 # (También se puede pegar worker.js en el editor web de Cloudflare, sin instalar nada.)
 name = "arpa-contestador-whatsapp"
 main = "worker.js"
