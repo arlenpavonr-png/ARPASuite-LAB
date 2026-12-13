@@ -50,3 +50,11 @@ test('datos de demo (DEMO-RFC-000, Av. Reforma 100, CLABE) solo viven en el modo
     assert.doesNotMatch(read(f), /DEMO-RFC-000|Av\. Reforma 100/, f);
   }
 });
+
+test('pantalla "Así funciona ARPA Suite" en usted', () => {
+  const h = read('index.html');
+  assert.match(h, /Va a llenar este formato/);
+  assert.match(h, /Llene los datos del servicio/);
+  assert.match(h, /Genere el PDF profesional/);
+  assert.match(h, /Compártalo por WhatsApp o guárdelo/);
+});
