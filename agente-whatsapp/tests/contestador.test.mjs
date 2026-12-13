@@ -1300,7 +1300,7 @@ test('v39: cerebro — ronda 4: Colombia sin pasar por precio, "cómo cotiza" un
 
 test('v40: plantilla fija de precios por país (4 líneas, valores aprobados)', () => {
   const p = (x) => gs.textoPreciosArpaSuite_(x);
-  assert.equal(p('Colombia'), 'Son pagos únicos, sin mensualidades:\nTécnico (1 persona): $340.000 COP\nPYME (equipos): $779.000 COP\nWhite Label (distribuidores): $1.365.000 COP');
+  assert.equal(p('Colombia'), 'Son pagos únicos, sin mensualidades:\nTécnico Independiente (1 persona): $340.000 COP\nPYME (equipos): $779.000 COP\nWhite Label (distribuidores): $1.365.000 COP');
   assert.ok(/\$1,535 MXN/.test(p('México')) && /\$3,515 MXN/.test(p('México')) && /\$6,160 MXN/.test(p('México')));
   assert.ok(/S\/ 307/.test(p('Perú')) && /S\/ 703/.test(p('Perú')) && /S\/ 1,232/.test(p('Perú')));
   for (const otro of ['Argentina', '', 'Chile']) assert.ok(/83 USD/.test(p(otro)) && /190 USD/.test(p(otro)) && /333 USD/.test(p(otro)));
@@ -1452,4 +1452,24 @@ test('v46: el plan de $340.000 se llama "plan Técnico Independiente" y el texto
   const c = AS.cerebro();
   assert.ok(/siempre "plan Técnico Independiente", nunca "plan Técnico" a secas/.test(c));
   assert.ok(!/el plan Técnico es una|todo lo del plan Técnico,|plan Técnico incluye/.test(c));
+});
+
+test('v47: cambio de celular = texto fijo sin aviso (con plan conocido y sin él); precios con Técnico Independiente', () => {
+  const AS = gs.NEGOCIOS.arpasuite, R = { reglas: AS.reglasHandoff, pais: 'México' };
+  for (const t of ['¿puedo cambiar de celular después?', 'cambié de celular, puedo entrar con mi código?', 'compré un celular nuevo', 'perdí mi celular']) {
+    assert.equal(gs.decidirHandoff_(t, R).motivo, 'cambio_celular', t);
+  }
+  assert.notEqual(gs.decidirHandoff_('¿cuántos celulares puedo usar?', R).motivo, 'cambio_celular');
+  assert.notEqual(gs.decidirHandoff_('¿puedo cambiar de celular después?', {}).motivo, 'cambio_celular');
+  assert.ok(AS.sinAvisoFija.indexOf('cambio_celular') !== -1);
+  const sin = gs.respuestaFija_(AS, 'cambio_celular', 'México', {});
+  assert.equal(sin, 'Sí, puede volver a entrar con su mismo código en el celular nuevo. Técnico Independiente permite 2 celulares, PYME 4 y White Label 8. Se recuperan sus datos de empresa, catálogo y cotizaciones; las fotos no se recuperan. Si no le deja entrar, Arlen le ayuda.');
+  const con = gs.respuestaFija_(AS, 'cambio_celular', 'Colombia', { plan: gs.planMencionado_(['ya compré el plan técnico']) });
+  assert.equal(con, 'Sí, puede volver a entrar con su mismo código en el celular nuevo. Su plan Técnico Independiente permite 2 celulares. Se recuperan sus datos de empresa, catálogo y cotizaciones; las fotos no se recuperan. Si no le deja entrar, Arlen le ayuda.');
+  assert.match(gs.respuestaFija_(AS, 'cambio_celular', 'México', { plan: gs.planMencionado_(['tengo el pyme']) }), /Su plan PYME permite 4 celulares\./);
+  assert.match(gs.respuestaFija_(AS, 'cambio_celular', 'México', { plan: gs.planMencionado_(['white label']) }), /Su plan White Label permite 8 celulares\./);
+  assert.equal(gs.planMencionado_(['cuál es la diferencia entre técnico y pyme']), null);
+  assert.equal(gs.planMencionado_(['hola']), null);
+  assert.ok(gs.textoPreciosArpaSuite_('México').split('\n')[1].startsWith('Técnico Independiente (1 persona):'));
+  assert.equal(gs.textoPreciosArpaSuite_('México').split('\n').length, 4);
 });
