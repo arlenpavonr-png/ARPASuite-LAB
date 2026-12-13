@@ -87,12 +87,12 @@ test('con "LIBERAR" borra la fila de Dispositivos, vacía DEVICE_ID y deja regis
 });
 
 test('después de liberar, un celular nuevo entra; antes quedaba bloqueado', () => {
-  const { sb } = load();
+  const { sb } = load([['Codigo', 'DeviceId', 'FechaActivacion'], ['ARPA-PRO-AAA', 'cel-viejo-0001', new Date()], ['ARPA-PRO-AAA', 'cel-viejo-0002', new Date()]]);
   const antes = sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-nuevo-0002', null);
   assert.strictEqual(antes.ok, false);
   sb.liberarCupoAparato('ARPA-PRO-AAA', 'cel-viejo-0001', 'LIBERAR');
   assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-nuevo-0002', null).ok, true);
-  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-otro-0003', null).ok, false, 'sigue habiendo 1 solo cupo');
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PRO-AAA', 'Pro', 'cel-otro-0003', null).ok, false, 'el Técnico tiene 2 cupos');
 });
 
 test('libera solo UN celular de un plan con varios y no toca las otras licencias', () => {
@@ -136,4 +136,19 @@ test('el script explica dónde se guardan los aparatos (Dispositivos y DEVICE_ID
   assert.match(src, /Pestaña "Dispositivos"/);
   assert.match(src, /columna DEVICE_ID/);
   assert.match(src, /liberarCupoAparato\(\)/);
+});
+
+test('límites finales 2/4/8 y plan desconocido = 2 (el más bajo)', () => {
+  const { sb } = load();
+  assert.strictEqual(sb.deviceLimitForPlan_('Pro'), 2);
+  assert.strictEqual(sb.deviceLimitForPlan_('Técnico Independiente'), 2);
+  assert.strictEqual(sb.deviceLimitForPlan_('PYME'), 4);
+  assert.strictEqual(sb.deviceLimitForPlan_('White Label'), 8);
+  assert.strictEqual(sb.deviceLimitForPlan_('Plan Rarísimo'), 2);
+  assert.strictEqual(sb.deviceLimitForPlan_(''), 2);
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PYME-BBB', 'PYME', 'bbb-celular-0004', null).ok, true, 'PYME admite el 4.º');
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-PYME-BBB', 'PYME', 'bbb-celular-0005', null).ok, false, 'PYME se bloquea en el 5.º');
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-ZZZ', 'Plan Rarísimo', 'x-celular-00001', null).ok, true);
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-ZZZ', 'Plan Rarísimo', 'x-celular-00002', null).ok, true);
+  assert.strictEqual(sb.checkAndRegisterDevice_('ARPA-ZZZ', 'Plan Rarísimo', 'x-celular-00003', null).ok, false, 'desconocido se bloquea en el 3.º');
 });

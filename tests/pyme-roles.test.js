@@ -231,14 +231,14 @@ test('límite de celulares: el técnico entra en 1 celular y el jefe con técnic
   assert.strictEqual(registrados.length, 3, 'en total 3 celulares: 1 jefe + 2 técnicos');
 });
 
-test('licencia PYME vieja sin pestaña Técnicos funciona como hoy (3 celulares, rol jefe)', () => {
+test('licencia PYME vieja sin pestaña Técnicos funciona como hoy (4 celulares, rol jefe)', () => {
   const { sb } = loadServer({ tecnicos: null });
-  ['cel-v-00000001', 'cel-v-00000002', 'cel-v-00000003'].forEach((cel) => {
+  ['cel-v-00000001', 'cel-v-00000002', 'cel-v-00000003', 'cel-v-00000004'].forEach((cel) => {
     const r = plain(sb.validateLicense_(JEFE, cel));
     assert.strictEqual(r.valido, true, cel);
     assert.strictEqual(r.rol, 'jefe');
   });
-  assert.strictEqual(sb.validateLicense_(JEFE, 'cel-v-00000004').valido, false, 'el 4.º celular no entra');
+  assert.strictEqual(sb.validateLicense_(JEFE, 'cel-v-00000005').valido, false, 'el 5.º celular no entra (PYME 4)');
   assert.strictEqual(sb.validateLicense_('ARPA-TEC-0001', 'cel-x-0000001').valido, false, 'sin pestaña no hay códigos de técnico');
 });
 
@@ -254,7 +254,7 @@ test('pasar de Pro a PYME: el mismo código queda de jefe y conserva celular, em
   const { sb, sheets, post } = loadServer({ tecnicos: [] });
   // Antes: cliente Pro con 1 celular y sus datos guardados.
   assert.strictEqual(sb.validateLicense_(PRO, 'cel-pro-0000001').valido, true);
-  assert.strictEqual(sb.validateLicense_(PRO, 'cel-pro-0000002').valido, false, 'Pro: 1 celular');
+  // (El Técnico admite 2 celulares; aquí solo usó 1.)
   assert.strictEqual(post({ accion: 'saveCompanyData', licencia: PRO, nombreEmpresa: 'Taller Pro' }).ok, true);
   assert.strictEqual(post({ accion: 'savecatalogo', licencia: PRO, productos: [{ id: 'q1', nom: 'Motor', pvp: 700000 }] }).ok, true);
   assert.strictEqual(post({ accion: 'savehistorialentry', licencia: PRO, entrada: { id: 'hp1', tipo: 'Cotización', monto: 700000 } }).ok, true);

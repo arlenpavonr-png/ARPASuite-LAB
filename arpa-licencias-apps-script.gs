@@ -3379,14 +3379,26 @@ function testRevisarTrialsDia6() {
 /**
  * CUPOS DE APARATOS (celulares) — dónde queda guardado cada celular:
  *  1) Pestaña "Dispositivos" (Codigo | DeviceId | FechaActivacion): una fila por celular de una licencia PAGA.
- *     La revisa checkAndRegisterDevice_ contra DEVICE_LIMITS_ (Pro 1, PYME 3, White Label 5).
- *     Un plan cuyo texto en la columna PLAN no esté en DEVICE_LIMITS_ (p. ej. "Técnico") NO tiene límite.
+ *     La revisa checkAndRegisterDevice_ contra deviceLimitForPlan_ (Técnico 2, PYME 4, White Label 8; aprobados por Arlen el 6-dic-2026).
+ *     Un plan de pago cuyo texto en la columna PLAN no se reconozca usa el límite MÁS BAJO (2), nunca queda sin límite.
  *  2) Pestaña de licencias (CONFIG.SHEET_NAME, "Llaves" / "Hoja 1"), columna DEVICE_ID: el celular que activó
  *     una prueba gratis (provisionTrial_). Es otro mecanismo y no cuenta para el cupo de los planes pagos.
  * Para liberar un cupo NO se borra a mano: use liberarCupoAparato() (más abajo), que limpia ambos sitios,
  * pide confirmación y deja un registro en la pestaña "RegistroCupos".
  */
-const DEVICE_LIMITS_ = { 'Pro': 1, 'PYME': 3, 'White Label': 5 };
+const DEVICE_LIMITS_ = { 'Pro': 2, 'Técnico': 2, 'Técnico Independiente': 2, 'PYME': 4, 'White Label': 8 };
+
+/** Límite para un plan de pago desconocido: el más bajo (Gerente General, 13-dic-2026). */
+const LIMITE_PLAN_DESCONOCIDO_ = 2;
+
+/** Límite por plan, sin importar mayúsculas ni tildes: "Técnico", "Tecnico Independiente", "Pro", "pyme", "White Label", "WL". Plan desconocido = el límite más bajo. */
+function deviceLimitForPlan_(planLabel) {
+  const n = String(planLabel || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+  if (n === 'pro' || n === 'plan pro' || n.indexOf('tecnico') === 0 || n.indexOf('plan tecnico') === 0) return DEVICE_LIMITS_['Técnico'];
+  if (n === 'pyme' || n === 'plan pyme') return DEVICE_LIMITS_['PYME'];
+  if (n === 'wl' || n === 'white label' || n === 'whitelabel' || n === 'plan white label') return DEVICE_LIMITS_['White Label'];
+  return DEVICE_LIMITS_[String(planLabel || '').trim()] || LIMITE_PLAN_DESCONOCIDO_;
+}
 
 const DISPOSITIVOS_SHEET_NAME_ = 'Dispositivos';
 
@@ -3396,10 +3408,9 @@ function checkAndRegisterDevice_(codigo, planLabel, deviceId, limiteForzado) {
   if (!deviceId) return { ok: true };
   if (isPermanentLicense_(codigo)) return { ok: true };
   if (String(codigo).indexOf('ARPA-FREE-') === 0) return { ok: true };
-  const limit = limiteForzado || DEVICE_LIMITS_[planLabel];
-  if (!limit) {
-    debugLog_('device_check_plan_desconocido', { codigo: codigo, plan: planLabel });
-    return { ok: true };
+  const limit = limiteForzado || deviceLimitForPlan_(planLabel);
+  if (limit === LIMITE_PLAN_DESCONOCIDO_ && !DEVICE_LIMITS_[planLabel] && deviceLimitForPlan_(planLabel) === LIMITE_PLAN_DESCONOCIDO_ && !/pro|tecnico|técnico/i.test(String(planLabel || ''))) {
+    debugLog_('device_check_plan_desconocido', { codigo: codigo, plan: planLabel, limite: limit });
   }
   const sheet = getDispositivosSheet_();
   const data = sheet.getDataRange().getValues();
