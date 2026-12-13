@@ -137,6 +137,11 @@
     'formato.titulo.cctv': 'Security System Type',
     'formato.titulo.plomeria': 'Plumbing Work Type',
     'formato.titulo.construccion': 'Construction Work Type',
+    'formato.titulo.otro': 'Work Type',
+    'formato.otro.instalacion': 'Installation',
+    'formato.otro.mantenimiento': 'Maintenance',
+    'formato.otro.reparacion': 'Repair',
+    'formato.otro.revision': 'Inspection / diagnosis',
     'formato.construccion.drywall': 'Drywall walls',
     'formato.construccion.cielo': 'Drywall ceiling',
     'formato.construccion.fibrocemento': 'Cement board',
@@ -353,6 +358,7 @@
     'oficio.linea_blanca': 'White Goods / Appliances',
     'oficio.solar': 'Solar Energy',
     'oficio.construccion': 'Construction & Finishes',
+    'oficio.otro': 'Other trade',
 
     'settings.section.oficios': 'Your main trade',
     'settings.oficios.hint': 'Choose your line of business. Only one trade can be active (Founder license excepted). Each trade includes an editable starter catalog in My Catalog.',
@@ -1290,6 +1296,15 @@
       en: ['Labor is warranted for 1 year from completion: joint cracks, detachment or failures caused by faulty installation. Materials carry the manufacturer\'s warranty.',
         'We recommend checking joints, paint and waterproofing once a year.',
         'external moisture or leaks, impacts, building settlement, or modifications made by third parties']
+    },
+    // Oficio general ("Mi oficio no está aquí"): texto neutro que el técnico puede ajustar.
+    otro: {
+      es: ['La garantía de mano de obra es de 3 meses a partir de la fecha del servicio. Los materiales y equipos tienen la garantía del fabricante.',
+        'Recomendamos una revisión periódica del trabajo realizado, al menos cada 6 meses.',
+        'mal uso, golpes o accidentes, falta de mantenimiento o intervenciones hechas por terceros'],
+      en: ['Labor is warranted for 3 months from the service date. Materials and equipment carry the manufacturer\'s warranty.',
+        'We recommend a periodic check of the work done, at least every 6 months.',
+        'misuse, impacts or accidents, lack of maintenance, or work done by third parties']
     }
   };
 

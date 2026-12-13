@@ -58,6 +58,7 @@
     background-image: none;
     border-radius: 16px;
     overflow: hidden;
+    overflow: clip;
     box-shadow: 0 4px 24px rgba(0,0,0,.10);
   }
 
@@ -1472,6 +1473,22 @@
     flex-direction: column;
     gap: 10px;
   }
+  /* Botones de guardar / enviar: siempre a la vista, pegados sobre el menú de abajo (Gerente, 13-dic-2026). */
+  .pdf-actions-sticky {
+    position: sticky;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    z-index: 800;
+    padding: 10px 16px !important;
+    box-shadow: 0 -6px 18px rgba(15, 26, 46, .12);
+  }
+  .pdf-actions-sticky .pdf-actions-stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .pdf-actions-sticky .btn-pdf-primary,
+  .pdf-actions-sticky .btn-pdf-whatsapp { padding: 8px 6px; font-size: 13px; min-height: 48px; letter-spacing: 0; gap: 6px; line-height: 1.15; }
+  .pdf-actions-extra { padding: 4px 24px 16px; background: var(--bg); }
   .btn-pdf-primary {
     width: 100%;
     padding: 14px;
@@ -3897,7 +3914,7 @@ document.documentElement.classList.add('license-checking');
   </div>
 
   <!-- BOTÓN GUARDAR PDF -->
-  <div id="pdf-actions-formato" style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
+  <div id="pdf-actions-formato" class="pdf-actions-sticky" style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
     <div class="pdf-actions-stack">
       <button type="button" class="btn-pdf-primary" onclick="guardarPDFYHistorial()" data-i18n="pdf.btn.guardar_formato">
         📄 Guardar como PDF
@@ -3907,7 +3924,7 @@ document.documentElement.classList.add('license-checking');
       </button>
     </div>
   </div>
-  <div id="pdf-actions-cot" hidden style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
+  <div id="pdf-actions-cot" class="pdf-actions-sticky" hidden style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
     <div class="pdf-actions-stack">
       <button type="button" class="btn-pdf-primary" onclick="guardarCotPDF()" data-i18n="pdf.btn.guardar_cot">
         📄 Guardar como PDF
@@ -3915,12 +3932,14 @@ document.documentElement.classList.add('license-checking');
       <button type="button" class="btn-pdf-whatsapp" onclick="guardarCotPDFYWhatsApp()" data-i18n="pdf.btn.whatsapp_cot">
         📲 Enviar por WhatsApp
       </button>
-      <button type="button" class="btn-pdf-whatsapp"
-              onclick="exportarACuentaCobro()"
-              style="background:#1a4a2a;">
-        🧾 Generar Cuenta de Cobro
-      </button>
     </div>
+  </div>
+  <div id="pdf-actions-cot-extra" class="pdf-actions-extra" hidden>
+    <button type="button" class="btn-pdf-whatsapp"
+            onclick="exportarACuentaCobro()"
+            style="background:#1a4a2a;">
+      🧾 Generar Cuenta de Cobro
+    </button>
   </div>
 
   <footer class="suite-footer" id="suite-footer" data-i18n-aria-label="footer.aria" aria-label="Pie de página">

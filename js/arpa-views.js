@@ -11,6 +11,7 @@
     const metaCc = document.getElementById('header-meta-cc');
     const pdfFormato = document.getElementById('pdf-actions-formato');
     const pdfCot = document.getElementById('pdf-actions-cot');
+    const pdfCotExtra = document.getElementById('pdf-actions-cot-extra');
 
     if (window.ArpaI18n?.refreshDocTypeLabel) {
       window.ArpaI18n.refreshDocTypeLabel(view);
@@ -29,6 +30,7 @@
     if (metaCc) metaCc.hidden = view !== 'cuenta-cobro';
     if (pdfFormato) pdfFormato.hidden = view !== 'formato';
     if (pdfCot) pdfCot.hidden = view !== 'cotizacion';
+    if (pdfCotExtra) pdfCotExtra.hidden = view !== 'cotizacion';
   }
 
   function showView(view, menuBtn) {

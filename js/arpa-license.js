@@ -284,6 +284,7 @@
     '.arpa-rol-tecnico #view-cotizacion,',
     '.arpa-rol-tecnico #view-cuenta-cobro,',
     '.arpa-rol-tecnico #pdf-actions-cot,',
+    '.arpa-rol-tecnico #pdf-actions-cot-extra,',
     '.arpa-rol-tecnico #settings-modal,',
     // Catálogo de solo lectura y sin precios.
     '.arpa-rol-tecnico .catalogo-pvp,',
