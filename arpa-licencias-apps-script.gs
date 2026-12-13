@@ -3537,8 +3537,9 @@ const LIBERAR_CUPO_MIN_PREFIJO_ = 8;
  * @param {Array<Array>} dispData valores de la pestaña Dispositivos (fila 1 = encabezados)
  * @param {Array<Array>} licData valores de la hoja de licencias (fila 1 = encabezados)
  * @param {string} founderCode código fundador (nunca se libera: no tiene límite)
+ * @param {Array<Array>=} llavesData valores de la pestaña Llaves (A = Codigo, B = DeviceId); opcional
  */
-function planearLiberarCupo_(codigo, deviceId, dispData, licData, founderCode) {
+function planearLiberarCupo_(codigo, deviceId, dispData, licData, founderCode, llavesData) {
   const cod = String(codigo || '').trim().toUpperCase();
   const dev = String(deviceId || '').trim();
   if (!cod) return { ok: false, mensaje: 'Falta el código de licencia.' };
@@ -3584,9 +3585,15 @@ function planearLiberarCupo_(codigo, deviceId, dispData, licData, founderCode) {
       celdasLlaves.push({ fila: r + 1, columna: cols.deviceId + 1 });
     }
   }
+  const filasLlaves = [];
+  for (let k = 1; k < (llavesData || []).length; k++) {
+    if (String(llavesData[k][0] || '').trim().toUpperCase() === cod && String(llavesData[k][1] || '').trim() === resuelto) {
+      filasLlaves.push(k + 1);
+    }
+  }
   return {
     ok: true, codigo: cod, deviceId: resuelto,
-    filasDispositivos: filasDispositivos, celdasLlaves: celdasLlaves,
+    filasDispositivos: filasDispositivos, celdasLlaves: celdasLlaves, filasLlaves: filasLlaves,
     celularesRegistrados: idsDelCodigo.length
   };
 }
@@ -3625,18 +3632,21 @@ function liberarCupoAparato(codigo, deviceId, confirmar) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    // Primero se abren y se leen las 3 hojas y se arma el plan completo; recién después se borra algo.
     const dispSheet = getDispositivosSheet_();
     const licSheet = getLicenseSheet_();
+    const llavesSheet = getLlavesSheet_();
     const plan = planearLiberarCupo_(
       codigo, deviceId,
       dispSheet.getDataRange().getValues(), licSheet.getDataRange().getValues(),
-      (typeof getFounderCode_ === 'function' ? getFounderCode_() : '')
+      (typeof getFounderCode_ === 'function' ? getFounderCode_() : ''),
+      llavesSheet.getDataRange().getValues()
     );
     if (!plan.ok) {
       Logger.log('liberarCupoAparato: ' + plan.mensaje);
       return plan;
     }
-    const resumen = plan.filasDispositivos.length + ' fila(s) en Dispositivos y ' + plan.celdasLlaves.length + ' celda(s) DEVICE_ID en la hoja de licencias';
+    const resumen = plan.filasDispositivos.length + ' fila(s) en Dispositivos, ' + plan.celdasLlaves.length + ' celda(s) DEVICE_ID en la hoja de licencias y ' + plan.filasLlaves.length + ' llave(s) en Llaves';
     if (String(confirmar || '') !== LIBERAR_CUPO_CONFIRMACION_) {
       const msg = 'VISTA PREVIA (no se cambió nada): ' + plan.codigo + ' / ' + plan.deviceId + ' → se borrarían ' + resumen +
         '. Para liberar, vuelva a correr con el tercer dato "' + LIBERAR_CUPO_CONFIRMACION_ + '".';
@@ -3647,21 +3657,13 @@ function liberarCupoAparato(codigo, deviceId, confirmar) {
     plan.filasDispositivos.slice().sort(function (a, b) { return b - a; }).forEach(function (fila) { dispSheet.deleteRow(fila); });
     plan.celdasLlaves.forEach(function (c) { licSheet.getRange(c.fila, c.columna).setValue(''); });
     // También se borra la llave de ese celular (pestaña "Llaves"): si no, seguiría ocupando un cupo de llaves.
-    const llavesSheet = getLlavesSheet_();
-    const llavesData = llavesSheet.getDataRange().getValues();
-    let llavesBorradas = 0;
-    for (let k = llavesData.length - 1; k >= 1; k--) {
-      if (String(llavesData[k][0] || '').trim().toUpperCase() === plan.codigo && String(llavesData[k][1] || '').trim() === plan.deviceId) {
-        llavesSheet.deleteRow(k + 1);
-        llavesBorradas++;
-      }
-    }
+    plan.filasLlaves.slice().sort(function (a, b) { return b - a; }).forEach(function (fila) { llavesSheet.deleteRow(fila); });
     let quien = '';
     try { quien = Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail() || ''; } catch (e) { quien = ''; }
     getRegistroCuposSheet_().appendRow([
       new Date(), quien, plan.codigo, plan.deviceId, 'LIBERAR',
       plan.filasDispositivos.join(','), plan.celdasLlaves.map(function (c) { return c.fila; }).join(','),
-      'celulares antes: ' + plan.celularesRegistrados + ', llaves borradas: ' + llavesBorradas
+      'celulares antes: ' + plan.celularesRegistrados + ', llaves borradas: ' + plan.filasLlaves.length
     ]);
     const ok = 'Cupo liberado: ' + plan.codigo + ' / ' + plan.deviceId + ' (' + resumen + '). Registrado en "' + REGISTRO_CUPOS_SHEET_NAME_ + '".';
     Logger.log(ok);

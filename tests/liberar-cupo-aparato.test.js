@@ -191,3 +191,18 @@ test('liberar también borra la llave de ese celular (pestaña Llaves) y no las 
   assert.ok(hojas.Llaves.values.some((f) => f[1] === 'bbb-celular-0001') && hojas.Llaves.values.some((f) => f[1] === 'cel-viejo-0001'), 'las demás siguen');
   assert.match(hojas.RegistroCupos.values[1][7], /llaves borradas: 1/);
 });
+
+test('arma el plan con las 3 hojas ANTES de borrar: si falla la hoja Llaves no se borra nada', () => {
+  const { sb, disp, lic, hojas } = load();
+  hojas.Llaves = fakeSheet('Llaves', [['Codigo', 'DeviceId', 'Llave', 'Creada', 'UltimoUso'], ['ARPA-PYME-BBB', 'bbb-celular-0002', 'k2', new Date(), new Date()]]);
+  const antesDisp = disp.values.length;
+  // Si abrir/leer la hoja Llaves falla, no debe haberse borrado nada de las otras.
+  hojas.Llaves.getDataRange = () => { throw new Error('hoja Llaves no disponible'); };
+  assert.throws(() => sb.liberarCupoAparato('ARPA-PYME-BBB', 'bbb-celular-0002', 'LIBERAR'), /Llaves no disponible/);
+  assert.strictEqual(disp.values.length, antesDisp, 'Dispositivos intacta');
+  assert.strictEqual(lic.values[2][6], '', 'hoja de licencias intacta');
+  assert.ok(!hojas.RegistroCupos, 'sin registro porque no se ejecutó');
+  // El plan incluye las filas de Llaves.
+  const plan = sb.planearLiberarCupo_('ARPA-PYME-BBB', 'bbb-celular-0002', disp.values, lic.values, '', [['Codigo', 'DeviceId'], ['ARPA-PYME-BBB', 'bbb-celular-0002'], ['ARPA-PYME-BBB', 'otro']]);
+  assert.deepStrictEqual(Array.from(plan.filasLlaves), [2]);
+});
