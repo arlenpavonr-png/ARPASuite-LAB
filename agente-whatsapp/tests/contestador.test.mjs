@@ -1435,3 +1435,13 @@ test('v44: PayPal respuesta corta, devoluciones (ya pagó/no, un solo pase), sin
   const c = AS.cerebro();
   assert.ok(/Técnico 2 celulares, PYME 4 y White Label 8\./.test(c));
 });
+
+test('v45: devolución también por arrepentimiento, cancelar, anular, mi plata; ya pasado = "Arlen ya tiene su caso"', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  for (const t of ['¿y si me arrepiento?', 'me arrepentí', 'quiero cancelar', 'quiero anular la compra', 'me devuelven el dinero?', 'quiero mi plata', 'reembolso por favor']) {
+    assert.equal(gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'devolucion', t);
+  }
+  // No debe confundirse con otras cosas.
+  assert.notEqual(gs.decidirHandoff_('¿Cómo hago una cotización?', { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'devolucion');
+  assert.notEqual(gs.decidirHandoff_('¿y si me arrepiento?', {}).motivo, 'devolucion'); // solo ARPA Suite
+});
