@@ -1161,7 +1161,7 @@ test('v38: el número de Arlen no tiene tope por chat; los demás sí', () => {
 });
 
 test('v38: el cerebro recomienda PYME a quien dice que tiene varios técnicos, sin pasar a Arlen', () => {
-  const c = AS.cerebro;
+  const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
   assert.ok(/tengo 3 técnicos/.test(c) && /plan PYME/.test(c) && /NO pase el caso a Arlen por esto/.test(c));
   assert.equal(gs.decidirHandoff_('Tengo 3 técnicos, ¿qué plan me sirve?', { reglas: AS.reglasHandoff, pais: 'Colombia' }).pasar, false);
 });
@@ -1176,4 +1176,33 @@ test('v38: [EMERGENCIA] solo en el número de prueba', async () => {
     return em.estado.enviados.map((m) => m.texto).join('|');
   };
   assert.ok(/^\[EMERGENCIA\] /.test(hacer(sim.PHONE_ID_PRUEBA)));
+});
+
+test('v39: cerebro ARPA Suite — pasar a Arlen una vez, oficio una vez, máx. 4 líneas y sin cambiar el tono de descuentos', () => {
+  const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
+  assert.ok(/dígalo UNA sola vez por conversación y SOLO cuando el cliente quiera comprar en Colombia, pida factura/.test(c));
+  assert.ok(/pregúntelo como máximo UNA vez por conversación/.test(c));
+  assert.ok(/Máximo 4 líneas por respuesta/.test(c) && /UNA sola pregunta corta/.test(c) && /Siempre de usted/.test(c));
+  // El texto de descuentos y devoluciones queda como lo aprobó Arlen (sin regla nueva de tono).
+  assert.ok(/No manejamos descuentos, pero puede probarla 7 días gratis/.test(c));
+  assert.ok(!/dígalo con calidez en una frase y ofrezca lo que sí hay/.test(c));
+});
+
+test('v39: precios y pago en el cerebro — COP, MXN, aparatos 2/4/8 y enlaces de Gumroad reales', () => {
+  const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
+  for (const t of ['$340.000 COP', '$779.000 COP', '$1.365.000 COP', '$1,535 MXN', '$3,515 MXN', '$6,160 MXN']) assert.ok(c.includes(t), t);
+  assert.ok(/hasta 2 aparatos/.test(c) && /permite hasta 4/.test(c) && /hasta 8/.test(c));
+  assert.ok(c.includes('https://arpatech.gumroad.com/l/'), 'enlaces de Gumroad');
+  assert.ok(/EN COLOMBIA \(Nequi o transferencia\): usted NO da enlaces de pago/.test(c));
+});
+
+test('v39: lo anterior a la conexión de 360dialog (8-dic) no genera borradores ni se procesa', () => {
+  const base = { negocio: AS, config: { activo: true, excluidos: [], silencioHoras: 0 }, historial: [], ahoraMs: Date.UTC(2026, 11, 13, 16), duplicado: false };
+  const viejo = { tipo: 'mensaje', msgTipo: 'text', texto: 'Hola, quiero ver ARPA Suite', cliente: '573001112233', timestampMs: Date.UTC(2026, 11, 7, 15) };
+  const p = gs.planificar_(viejo, base);
+  assert.equal(p.accion, 'registrar');
+  assert.equal(p.motivo, 'mensaje_viejo');
+  // El historial y los contactos que 360dialog entrega al sincronizar no son mensajes nuevos.
+  const ev = gs.parsearWebhook_({ entry: [{ changes: [{ field: 'history', value: { metadata: { phone_number_id: '1' }, history: [{ threads: [{ id: '573001112233', messages: [{ id: 'x', from: '573001112233', timestamp: '1796000000', type: 'text', text: { body: 'viejo' } }] }] }] } }] }] });
+  assert.equal(ev.length, 0);
 });
