@@ -25,7 +25,7 @@
     'license_gate.btn_pro': 'Buy Pro plan',
     'license_gate.btn_pyme': 'Buy PYME plan',
     'license_gate.btn_whatsapp': 'Questions? Message us on WhatsApp',
-    'license_gate.have_code': 'Already have a Pro or PYME code?',
+    'license_gate.have_code': 'Already have a Technician, PYME or White Label code?',
     'license_gate.enter_code': 'Enter it here',
     'license_gate.retry_trial': 'Retry automatic activation',
     'license_gate.btn_continue_trial': 'Continue with free trial',
