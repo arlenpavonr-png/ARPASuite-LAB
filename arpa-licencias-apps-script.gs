@@ -199,7 +199,7 @@ function validateLicense_(codigo, deviceId) {
 
     const planLabel = cols.plan >= 0 ? String(data[i][cols.plan] || '') : '';
 
-    const deviceCheck = checkAndRegisterDevice_(rowCodigo, planLabel, deviceId, limiteCelularesJefe_(rowCodigo, planLabel));
+    const deviceCheck = checkAndRegisterDevice_(rowCodigo, planLabel, deviceId, limiteCelularesJefe_(rowCodigo, planLabel), grupoAparatosPyme_(rowCodigo, planLabel));
     if (!deviceCheck.ok) {
       return { valido: false, mensaje: deviceCheck.mensaje, codigo: rowCodigo };
     }
@@ -3465,7 +3465,7 @@ const DISPOSITIVOS_SHEET_NAME_ = 'Dispositivos';
 
 const DISPOSITIVOS_HEADERS_ = ['Codigo', 'DeviceId', 'FechaActivacion'];
 
-function checkAndRegisterDevice_(codigo, planLabel, deviceId, limiteForzado) {
+function checkAndRegisterDevice_(codigo, planLabel, deviceId, limiteForzado, grupo) {
   if (!deviceId) return { ok: true };
   if (isPermanentLicense_(codigo)) return { ok: true };
   if (String(codigo).indexOf('ARPA-FREE-') === 0) return { ok: true };
@@ -3486,6 +3486,19 @@ function checkAndRegisterDevice_(codigo, planLabel, deviceId, limiteForzado) {
     if (rowDevice === deviceId) alreadyRegistered = true;
   }
   if (alreadyRegistered) return { ok: true };
+  // PYME con técnicos: el jefe y sus técnicos comparten el tope de aparatos del plan (4).
+  if (grupo && grupo.codigos && grupo.limite) {
+    let enGrupo = 0;
+    for (let g = 1; g < data.length; g++) {
+      if (grupo.codigos.indexOf(String(data[g][0] || '').trim().toUpperCase()) !== -1) enGrupo++;
+    }
+    if (enGrupo >= grupo.limite) {
+      return {
+        ok: false,
+        mensaje: 'Límite de dispositivos alcanzado para tu plan (' + grupo.limite + '). Contacta soporte para agregar otro: ' + CONFIG.SUPPORT_WHATSAPP_DISPLAY,
+      };
+    }
+  }
   if (devicesForCodigo.length >= limit) {
     return {
       ok: false,
@@ -4135,6 +4148,16 @@ function tecnicoDentroDelCupo_(tecnico, lista) {
   return false;
 }
 
+/** Jefe PYME con técnicos: códigos que comparten el tope de aparatos del plan. Sin técnicos o sin PYME: null. */
+function grupoAparatosPyme_(licenciaJefe, planLabel, lista) {
+  if (String(planLabel || '').trim().toUpperCase() !== 'PYME') return null;
+  const tecnicos = tecnicosDeJefe_(licenciaJefe, lista);
+  if (!tecnicos.length) return null;
+  const codigos = [String(licenciaJefe || '').trim().toUpperCase()];
+  tecnicos.forEach(function (t) { codigos.push(t.codigo); });
+  return { codigos: codigos, limite: deviceLimitForPlan_(planLabel) };
+}
+
 /** Celulares que puede usar el código del jefe: 1 si ya tiene técnicos; si no, lo de su plan. */
 function limiteCelularesJefe_(codigo, planLabel, lista) {
   if (String(planLabel || '').trim().toUpperCase() !== 'PYME') return null;
@@ -4177,7 +4200,7 @@ function validateTecnico_(codigo, deviceId, data, cols) {
       mensaje: 'El plan PYME permite 1 jefe + ' + PYME_MAX_TECNICOS_ + ' técnicos activos, y tu jefe ya los tiene. Habla con tu jefe.'
     });
   }
-  const deviceCheck = checkAndRegisterDevice_(t.codigo, planJefe, deviceId, TECNICO_CELULARES_);
+  const deviceCheck = checkAndRegisterDevice_(t.codigo, planJefe, deviceId, TECNICO_CELULARES_, grupoAparatosPyme_(t.licenciaJefe, planJefe, lista));
   if (!deviceCheck.ok) {
     return Object.assign(base, { mensaje: deviceCheck.mensaje });
   }

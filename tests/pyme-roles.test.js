@@ -370,3 +370,21 @@ test('con LLAVE_MODO=exigir el técnico sigue entrando (su código no usa llave)
   assert.strictEqual(post({ accion: 'getcatalogo', licencia: 'ARPA-TEC-0001' }).ok !== false, true, 'el técnico lee el catálogo');
   assert.strictEqual(post({ accion: 'getcatalogo', licencia: JEFE }).sinLlave, true, 'el jefe sin llave queda fuera');
 });
+
+test('los técnicos CUENTAN dentro del tope de 4 aparatos del PYME: no pasan sin revisión de aparato', () => {
+  const { sb, sheets } = loadServer();
+  // Antes de tener técnicos el jefe ya había usado 3 celulares.
+  assert.strictEqual(sb.validateLicense_('ARPA-TEC-0001', 'cel-tec1-000001').valido, true); // crea la pestaña Dispositivos (1 de 4)
+  ['cel-jefe-old-01', 'cel-jefe-old-02'].forEach((c) => sheets.Dispositivos.data.push([JEFE, c, new Date()])); // 3 de 4
+  const t2 = plain(sb.validateLicense_('ARPA-TEC-0002', 'cel-tec2-000001'));
+  assert.strictEqual(t2.valido, true, 'el 4.º aparato todavía cabe');
+  const nuevoTec = plain(sb.validateLicense_('ARPA-TEC-0002', 'cel-tec2-000002'));
+  assert.strictEqual(nuevoTec.valido, false, 'un 5.º aparato no entra aunque sea técnico');
+  assert.match(nuevoTec.mensaje, /Límite de dispositivos alcanzado para tu plan \(4\)/);
+  // Un técnico con un aparato ya registrado sigue entrando.
+  assert.strictEqual(sb.validateLicense_('ARPA-TEC-0001', 'cel-tec1-000001').valido, true);
+  // El jefe con un aparato ya registrado sigue entrando; uno nuevo no.
+  assert.strictEqual(sb.validateLicense_(JEFE, 'cel-jefe-old-01').valido, true);
+  assert.strictEqual(plain(sb.validateLicense_(JEFE, 'cel-jefe-new-99')).valido, false);
+  assert.strictEqual(sheets.Dispositivos.data.slice(1).length, 4, 'en total 4 aparatos registrados');
+});
