@@ -744,6 +744,9 @@ function construirSistema_(negocio, ctx) {
     lineas.push('- En su ÚLTIMO mensaje el cliente habla de: ' + ctx.tipoPuerta + '. Responda sobre ese tipo de puerta; ' +
       'no siga con modelos ni tipos de puerta de mensajes anteriores.');
   }
+  if (ctx.yaPasado) {
+    lineas.push('- Arlen YA tiene el caso de este cliente (se le pasó antes en esta conversación). NO use la marca ' + MARCA_HANDOFF + ' ni repita "Le paso su caso a Arlen". Responda usted lo que pueda; si hace falta, diga solo que Arlen ya tiene su caso y le responde.');
+  }
   if (ctx.handoff) {
     // (formato de 2 campos: ver al final)
     lineas.push('- Este mensaje SÍ se pasa a Arlen (motivo: ' + ctx.handoff + '). Empiece con ' +
@@ -786,6 +789,13 @@ function leerRespuestaClaude_(resp) {
   var texto = (resp.content || []).filter(function (b) { return b.type === 'text'; })
     .map(function (b) { return b.text; }).join('\n').trim();
   return { texto: texto, rechazo: false, error: !texto };
+}
+
+var MARCA_PASADO_A_ARLEN = 'pasado_a_arlen';
+
+/** ¿Ya se le pasó (o avisó) el caso a Arlen en esta conversación? Se lee de la nota de las filas guardadas. */
+function yaSePasoAArlen_(historial) {
+  return (historial || []).some(function (f) { return String(f.nota || '').indexOf(MARCA_PASADO_A_ARLEN) !== -1; });
 }
 
 /** Aviso a Arlen cuando el robot descarta un mensaje de más de 120 min (Gerente General, 13-dic-2026). */
@@ -897,6 +907,11 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   }
   var marca = String(textoClaude || '').indexOf(MARCA_HANDOFF) !== -1;
   var limpio = limpiarRespuesta_(textoClaude);
+  // Si ya se le pasó el caso a Arlen, se quita la frase "le paso su caso a Arlen..." por si Claude la repite (una sola vez por conversación).
+  if (plan && plan.yaPasado) {
+    var sinFrase = limpio.replace(/[^.!?\n]*\bpaso (su|el) caso a Arlen[^.!?\n]*[.!?]?/gi, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    limpio = sinFrase || 'Arlen ya tiene su caso y le responde lo antes posible.';
+  }
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
   var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);
@@ -910,7 +925,8 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     var respaldo = negocio.mensajeHandoff ? negocio.mensajeHandoff(cuando) : mensajeHandoffFijo_(cuando);
     return { enviar: respaldo, handoff: true, bloqueada: !!limpio, motivos: filtro.motivos.length ? filtro.motivos : ['respuesta_vacia'], nota: nota };
   }
-  var handoff = marca || !!plan.handoff;
+  // Ya se le pasó el caso a Arlen en esta conversación: no se repite ni el aviso ni la frase (Gerente General, 13-dic-2026).
+  var handoff = plan && plan.yaPasado ? false : (marca || !!(plan && plan.handoff));
   if (handoff && !/arlen/i.test(limpio)) {
     limpio += '\n' + (negocio.fraseHandoff || 'Le paso su caso a Arlen, que le responde ') + cuando + '.';
   }
