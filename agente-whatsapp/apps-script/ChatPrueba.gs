@@ -60,6 +60,9 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var pais = negocio.usaPais ? paisPorNumero_(telPrueba || '528110000000') : '';
   var h = decidirHandoff_(ultimo.texto, { tieneFotos: tieneFotos, reglas: negocio.reglasHandoff, pais: pais });
   var plan = { handoff: h.pasar ? h.motivo : '' };
+  // Igual que en el robot real: una sola vez por conversación (pedir una persona sí avisa siempre).
+  var yaPasado = plan.handoff !== 'persona' && yaSePasoEnTextos_(historial);
+  if (yaPasado) plan.yaPasado = true;
   var fija = respuestaFija_(negocio, plan.handoff);
   if (fija) return { texto: fija, nota: 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
   var paisDicho = negocio.usaPais
@@ -69,6 +72,7 @@ function responderPrueba(token, historial, clave, telPrueba) {
     if (!plan.handoff) plan.handoff = 'pais_distinto';
   }
   var sistema = construirSistema_(negocio, {
+    yaPasado: yaPasado,
     fecha: fechaLegible_(ahora), enHorario: horario.enHorario, cuando: horario.cuando, handoff: plan.handoff,
     tipoPuerta: tipoPuertaEn_(ultimo.texto), pais: pais, paisDistinto: paisDicho
   });
