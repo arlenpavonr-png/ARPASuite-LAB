@@ -1392,7 +1392,7 @@ test('v41: "Fuera de Colombia, el pago" se corrige y el cerebro dice "celulares"
   assert.ok(/Para México, el pago es por Gumroad/.test(c));
   assert.ok(/hasta 4 celulares/.test(c) && /hasta 8 celulares/.test(c));
   assert.ok(/máximo UNA vez por conversación/.test(c) && /¿Quiere probarlo gratis\?/.test(c));
-  assert.ok(/NO invente reglas de cambio de aparato/.test(c));
+  assert.ok(/NO invente otras reglas de cambio de aparato/.test(c));
 });
 
 test('v42: "¿Cómo hace hoy sus cotizaciones?" una sola vez; "ya pagué" sin correo; Gumroad una vez; "2 celulares"', () => {
@@ -1410,4 +1410,13 @@ test('v42: "¿Cómo hace hoy sus cotizaciones?" una sola vez; "ya pagué" sin co
   assert.equal((r3.enviar.replace(/https?:\/\/\S+/g, '').match(/Gumroad/g) || []).length, 1, r3.enviar);
   const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
   assert.ok(!/celulares o aparatos/.test(c.replace('nunca "aparatos" ni "celulares o aparatos"', '')) && /hasta 2 celulares \(el suyo y uno más\)/.test(c));
+});
+
+test('v43: cambiar de celular con texto fijo y "Suba su logo" siempre de usted', () => {
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const c = typeof NEG.cerebro === 'function' ? NEG.cerebro() : NEG.cerebro;
+  assert.ok(/Sí, puede volver a entrar con su mismo código en el celular nuevo\. Su plan permite N celulares\. Se recuperan sus datos de empresa, catálogo y cotizaciones; las fotos no se recuperan\. Si no le deja entrar, Arlen le ayuda\./.test(c));
+  assert.ok(/ni diga que Arlen se lo confirma/.test(c));
+  const r = gs.revisarRespuesta_(NEG, J('Bienvenido. Sube su logo y haga su primera cotización hoy mismo.'), {}, 'hoy');
+  assert.ok(/Suba su logo/.test(r.enviar) && !/Sube su/.test(r.enviar), r.enviar);
 });

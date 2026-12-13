@@ -1018,6 +1018,8 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     var sinCotiza = quitarFrases_(limpio, PATRON_PREGUNTA_COTIZA);
     if (sinCotiza) limpio = sinCotiza;
   }
+  // Siempre de usted: "Sube su logo" -> "Suba su logo".
+  limpio = limpio.replace(/\bSube su logo/g, 'Suba su logo').replace(/\bsube su logo/g, 'suba su logo');
   // "Gumroad" una sola vez por respuesta.
   if (negocio.usaPais) limpio = unaVezGumroad_(limpio);
   if (negocio.usaPais) limpio = limpio.replace(/Fuera de (Colombia|México|Mexico),?\s*el pago/g, 'El pago');
