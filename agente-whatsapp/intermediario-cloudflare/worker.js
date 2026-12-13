@@ -15,6 +15,8 @@
  *   META_APP_SECRET  App Secret de la app de Meta (Configuración básica)
  *   APPS_SCRIPT_URL  URL del web app de Apps Script (la que termina en /exec)
  *   RELAY_TOKEN      la misma de Script Properties
+ *   D360_TOKEN       (solo 360dialog) código secreto largo; la URL del webhook en 360dialog
+ *                    termina en /d360?token=<D360_TOKEN>. No va en el repo ni en chats.
  */
 
 export default {
@@ -36,6 +38,17 @@ export default {
     if (request.method !== 'POST') return new Response('method not allowed', { status: 405 });
 
     const cuerpo = await request.text();
+
+    // 360dialog no firma sus avisos como Meta: se acepta solo en /d360 con un código secreto
+    // en la dirección (?token=...). El resto de rutas sigue exigiendo la firma de Meta.
+    if (url.pathname === '/d360') {
+      if (!tokenD360Valido(url.searchParams.get('token'), env.D360_TOKEN)) {
+        return new Response('invalid token', { status: 401 });
+      }
+      ctx.waitUntil(reenviar(cuerpo, env));
+      return new Response('ok', { status: 200 });
+    }
+
     const firma = request.headers.get('x-hub-signature-256') || '';
     if (!(await firmaValida(cuerpo, firma, env.META_APP_SECRET))) {
       return new Response('invalid signature', { status: 401 });
@@ -64,6 +77,14 @@ export async function reenviar(cuerpo, env, fetchFn = fetch) {
     }
   }
   return 0;
+}
+
+/** Compara el código de la dirección con D360_TOKEN en tiempo constante. Sin D360_TOKEN, siempre falso. */
+export function tokenD360Valido(dado, esperado) {
+  if (!esperado || !dado || dado.length !== esperado.length) return false;
+  let diff = 0;
+  for (let i = 0; i < esperado.length; i += 1) diff |= esperado.charCodeAt(i) ^ dado.charCodeAt(i);
+  return diff === 0;
 }
 
 /** Compara "sha256=<hex>" con el HMAC-SHA256 del cuerpo, en tiempo constante. */

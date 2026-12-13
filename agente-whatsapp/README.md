@@ -91,6 +91,10 @@ instante, revisa la firma y le pasa el mensaje a Apps Script.
    `META_APP_SECRET` (Meta → su app → Configuración → Básica → Clave secreta de la app),
    `APPS_SCRIPT_URL` (la URL `/exec` del paso 1.7).
 4. Copie la dirección del Worker (algo como `https://arpa-contestador-whatsapp.<su-cuenta>.workers.dev`).
+5. **Solo si un número va por 360dialog** (no firma como Meta): agregue el secreto `D360_TOKEN` (un código largo
+   inventado, solo letras y números) y ponga en el webhook del canal de 360dialog
+   `<dirección del Worker>/d360?token=<D360_TOKEN>`. Esa ruta es la única que acepta avisos sin firma de Meta;
+   las demás rutas siguen exigiendo la firma. Sin `D360_TOKEN`, `/d360` rechaza todo.
 
 ### 3. Meta
 1. Su app → WhatsApp → **Configuración** → Webhook → **Editar**:

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { crearEntorno } from '../ensayo/simulador.mjs';
-import { firmaValida, reenviar } from '../intermediario-cloudflare/worker.js';
+import worker, { firmaValida, reenviar, tokenD360Valido } from '../intermediario-cloudflare/worker.js';
 
 const { gs } = crearEntorno({ silencioso: true });
 const NEG = gs.NEGOCIOS.automatismos;
@@ -174,6 +174,39 @@ test('intermediario: firma X-Hub-Signature-256', async () => {
   assert.equal(await firmaValida(cuerpo + ' ', firma, secreto), false);
   assert.equal(await firmaValida(cuerpo, 'sha256=00', secreto), false);
   assert.equal(await firmaValida(cuerpo, firma, ''), false);
+});
+
+test('intermediario: ruta /d360 de 360dialog exige código y no se salta la firma de Meta en las demás rutas', async () => {
+  assert.equal(tokenD360Valido('abc123', 'abc123'), true);
+  assert.equal(tokenD360Valido('abc124', 'abc123'), false);
+  assert.equal(tokenD360Valido('', 'abc123'), false);
+  assert.equal(tokenD360Valido(null, 'abc123'), false);
+  assert.equal(tokenD360Valido('abc123', ''), false);
+  assert.equal(tokenD360Valido('abc123', undefined), false);
+
+  const llamadas = [];
+  const fetchOriginal = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => { llamadas.push({ url, opts }); return { status: 200 }; };
+  const pendientes = [];
+  const ctx = { waitUntil: (p) => pendientes.push(p) };
+  const env = { D360_TOKEN: 'codigo-secreto', APPS_SCRIPT_URL: 'https://ejemplo.test/web', RELAY_TOKEN: 'rel', META_APP_SECRET: 'meta' };
+  const post = (ruta, cabeceras = {}) => worker.fetch(new Request('https://w.test' + ruta, { method: 'POST', body: '{"x":1}', headers: cabeceras }), env, ctx);
+  try {
+    assert.equal((await post('/d360?token=codigo-secreto')).status, 200);
+    await Promise.all(pendientes);
+    assert.equal(llamadas.length, 1);
+    assert.equal(llamadas[0].url, 'https://ejemplo.test/web?relay_token=rel');
+    assert.equal(llamadas[0].opts.body, '{"x":1}');
+
+    assert.equal((await post('/d360?token=otro')).status, 401);
+    assert.equal((await post('/d360')).status, 401);
+    assert.equal((await post('/')).status, 401);              // sin firma de Meta, sigue rechazado
+    assert.equal((await post('/?token=codigo-secreto')).status, 401); // el código solo vale en /d360
+    assert.equal((await worker.fetch(new Request('https://w.test/d360?token=codigo-secreto', { method: 'POST', body: '{}' }), { ...env, D360_TOKEN: '' }, ctx)).status, 401);
+    assert.equal(llamadas.length, 1);                          // ninguna de las rechazadas reenvió
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
 });
 
 test('intermediario: reenvía a Apps Script con relay_token', async () => {
