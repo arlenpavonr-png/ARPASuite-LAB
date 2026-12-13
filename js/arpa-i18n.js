@@ -2037,6 +2037,18 @@
       if (!key || overrides[key] == null) return;
       el.setAttribute('placeholder', overrides[key]);
     });
+    ocultarClabeFueraDeMexico(scope);
+  }
+
+  /** CLABE es solo de México: en otros países la opción no se ofrece (si ya está elegida, se deja). */
+  function ocultarClabeFueraDeMexico(scope) {
+    var country = (global.ArpaPricing && typeof global.ArpaPricing.getCountryCode === 'function') ? global.ArpaPricing.getCountryCode() : 'CO';
+    scope.querySelectorAll('select option[value="CLABE"]').forEach(function (opt) {
+      var esMx = country === 'MX';
+      var elegida = opt.parentNode && opt.parentNode.value === 'CLABE';
+      opt.hidden = !esMx && !elegida;
+      opt.disabled = !esMx && !elegida;
+    });
   }
 
   function refreshDocTypeLabel(preferredView) {

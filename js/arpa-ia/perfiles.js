@@ -36,7 +36,7 @@
       requiredForQuote: [],
       productMeta: [],
       matchKeywords: [],
-      placeholder: 'Describe el trabajo en tus palabras.'
+      placeholder: 'Describa el trabajo en sus palabras.'
     };
   }
 

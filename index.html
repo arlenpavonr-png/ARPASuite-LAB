@@ -729,7 +729,9 @@
   }
   .cobros-editor { display: flex; flex-direction: column; gap: 6px; }
   /* Cotización más corta: las filas de cobros ocupan menos; la etiqueta solo en la primera fila. */
-  #cobros-editor-cot .cobro-row { padding: 8px 10px; gap: 8px; }
+  #cobros-editor-cot .cobro-row { padding: 8px 10px; gap: 8px; grid-template-columns: 1fr 104px auto; }
+  /* La descripción del cobro puede ocupar 2 líneas para leerse completa a 390 px. */
+  .cobro-row textarea.cobro-desc { resize: none; min-height: 52px; line-height: 1.25; overflow: hidden; }
   #cobros-editor-cot .cobro-row:not(:first-child) .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* ── MENÚ PRINCIPAL ── */
@@ -3550,7 +3552,7 @@ document.documentElement.classList.add('license-checking');
           </div>
         </div>
         <div class="resultados-cot" id="resultados-cot"></div>
-        <p id="cot-catalog-hint" class="cot-catalog-hint" hidden data-i18n="cot.hint.catalogo">Ve a Mi Catálogo para agregar tus productos</p>
+        <p id="cot-catalog-hint" class="cot-catalog-hint" hidden data-i18n="cot.hint.catalogo">Vaya a Mi Catálogo para agregar sus productos</p>
       </div>
     </div>
 
