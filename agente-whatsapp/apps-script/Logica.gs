@@ -788,6 +788,13 @@ function leerRespuestaClaude_(resp) {
   return { texto: texto, rechazo: false, error: !texto };
 }
 
+/** Aviso a Arlen cuando el robot descarta un mensaje de más de 120 min (Gerente General, 13-dic-2026). */
+function textoAvisoMensajeViejo_(cliente, texto) {
+  var t = String(texto || '').replace(/\s+/g, ' ').trim();
+  if (t.length > 200) t = t.slice(0, 200) + '…';
+  return 'Mensaje viejo descartado de +' + soloDigitos_(cliente) + ': ' + (t || '(sin texto)');
+}
+
 /**
  * Decide qué hacer con un evento (sin efectos). Devuelve:
  *   { accion: 'ignorar' | 'registrar' | 'registrar_eco' | 'acuse' | 'responder', motivo, handoff }

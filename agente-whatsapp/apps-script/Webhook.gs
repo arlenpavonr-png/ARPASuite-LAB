@@ -160,7 +160,19 @@ function procesarEvento_(ev, config, ahoraMs) {
   guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'cliente', ev.msgTipo, ev.texto, ev.wamid, plan.motivo, ev.timestampMs || ahoraMs);
   var esNuevo = !historial.some(function (f) { return f.rol === 'cliente'; });
   if (esNuevo && negocio.anotaTablero) anotarTablero_(config, negocio, ev, ahoraMs);
-  if (plan.accion === 'registrar') return plan;
+  if (plan.accion === 'registrar') {
+    // Mensaje de más de 120 min: no se contesta, pero Arlen se entera (como mucho 1 aviso por cliente por hora y 10 por hora en total).
+    if (plan.motivo === 'mensaje_viejo' && !duplicado) {
+      var clVieja = 'viejo_' + ev.cliente;
+      var cuentaViejos = Number(cache.get('viejos_hora') || 0);
+      if (!cache.get(clVieja) && cuentaViejos < 10) {
+        cache.put(clVieja, '1', 3600);
+        cache.put('viejos_hora', String(cuentaViejos + 1), 3600);
+        avisarWhatsAppArlen_(config, negocio, ev, textoAvisoMensajeViejo_(ev.cliente, ev.texto), null);
+      }
+    }
+    return plan;
+  }
 
   var horario = cuandoResponde_(ahoraMs, negocio.horario, config.festivosExtra);
 
