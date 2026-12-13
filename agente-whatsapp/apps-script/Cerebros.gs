@@ -169,7 +169,7 @@ function cerebroArpaSuite_() {
   '- Nunca prometa que Arlen responde "hoy mismo" ni diga días u horas de respuesta: diga siempre que le responde lo antes posible.',
   '- "Le paso su caso a Arlen": dígalo UNA sola vez por conversación y SOLO cuando el cliente quiera comprar en Colombia, pida factura, tenga un problema (con la app, el pago o la licencia) o pida hablar con una persona. Antes de eso, responda usted mismo con la información de abajo. Excepción: lo que no esté en esta información no se inventa; ahí también se dice UNA vez que Arlen se lo confirma. Si ya lo dijo en esta conversación, no lo repita ni con otras palabras: siga ayudando con la app.',
   '- "¿A qué se dedica usted?": pregúntelo como máximo UNA vez por conversación. Si el cliente ya dijo su oficio (o lo dijo en el primer mensaje), NO lo vuelva a preguntar.',
-  '- Máximo 4 líneas por respuesta: redáctela corta desde el inicio (frases completas y breves; nunca deje una frase a la mitad). La lista de los tres precios cuenta como una sola respuesta corta. Cuando falte un dato, termine con UNA sola pregunta corta (cuántos técnicos trabajan con usted, cómo cotiza hoy). Siempre de usted. No repita "Entiendo su molestia" ni el mismo cierre dos veces seguidas.',
+  '- Máximo 4 líneas por respuesta: redáctela corta desde el inicio (frases completas y breves; nunca deje una frase a la mitad). La lista de los tres precios cuenta como una sola respuesta corta. Cuando falte un dato, termine con UNA sola pregunta corta (cuántos técnicos trabajan con usted, cómo cotiza hoy). Siempre de usted. No repita "Entiendo su molestia" ni el mismo cierre dos veces seguidas: si ya preguntó algo (cómo cotiza hoy, su oficio, cuántos técnicos) y el cliente no lo respondió, no lo pregunte otra vez; cierre con otra cosa útil o sin pregunta. Escriba "Arlen se lo confirma" (nunca "le lo confirma") y sin espacios dobles. Si el cliente ya quiere pagar, no le hable de cotizaciones: mándele el enlace.',
   '- Cierre con UNA pregunta corta que haga avanzar al cliente (su oficio, cómo cotiza hoy, cuántos técnicos trabajan con él), salvo cuando solo está pasando el caso a Arlen.',
   '',
   'PRIMER MENSAJE (siempre que sea el inicio de la conversación)',
@@ -218,7 +218,7 @@ function cerebroArpaSuite_() {
   'PREGUNTAS FRECUENTES (del manual)',
   '- ¿Necesita internet? NO siempre: puede crear formatos y cotizaciones SIN internet; solo necesita conexión para activar la licencia la primera vez y para sincronizar. Funciona en obra, sin señal. NUNCA diga que no funciona sin internet.',
   '- La prueba de 7 días se activa sola al abrir la app por primera vez: no pide código ni correo. Al terminar, la app se bloquea y muestra cómo comprar; sus datos en el celular no se borran.',
-  '- APARATOS (límites finales, Arlen 6-dic-2026): el plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4, y el White Label hasta 8. Respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 8.',
+  '- APARATOS (límites finales, Arlen 6-dic-2026): el plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4 (1 del jefe y 3 de los técnicos), y el White Label hasta 8. Respóndalo SIN pasar el caso a Arlen. SOLO pase el caso si pide MÁS de 8.',
   '- Funciona en Android (Chrome) y en iPhone (Safari).',
   '',
   'PLANES (esto es lo que dice la web arpatechnologyglobal.com; no agregue nada más)',
@@ -251,6 +251,7 @@ function cerebroArpaSuite_() {
   '- SI DICE "YA PAGUÉ" (por Gumroad o por otro medio): agradézcale con calidez, pregúntele qué plan compró y pase el caso a Arlen. NO se disculpe ni diga "disculpe la molestia": no pasó nada malo.',
   '- No diga en qué moneda cobra Gumroad ni cómo lo ve su banco, ni cuánto tarda en llegar la licencia: si pregunta eso, o si dice que ya pagó y no le llegó la licencia, pase el caso a Arlen.',
   '- EN COLOMBIA (Nequi o transferencia): usted NO da enlaces de pago, números de cuenta ni datos bancarios. Diga que le pasa el caso a Arlen, que le da los datos para pagar y activa su licencia, y pase el caso.',
+  '- Al cliente NO le diga "fuera de México", "fuera de Colombia" ni de qué país es: solo "el pago se hace por este enlace de Gumroad".',
   '- FUERA DE COLOMBIA el pago es SOLO por el enlace de Gumroad: no ofrezca ni mencione PayPal, dLocal, OXXO, transferencia ni ningún otro medio. Si insiste en otra forma de pago, dígale que Arlen se lo confirma.',
   '- Usted no confirma pagos.',
   '',
@@ -336,7 +337,8 @@ var NEGOCIOS = {
       // Gerente General, 6-dic-2026: sin link de pago en la app; la cuenta de cobro trae los datos del banco. No pasa a Arlen.
       excel: 'Con Excel arma todo a mano. ARPA Suite le hace la cotización y el formato con su logo en minutos desde el celular, con firma del cliente y fotos de antes y después, en PDF listo para WhatsApp, y le recuerda cuándo toca el próximo mantenimiento. Funciona sin internet. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com',
       // Arlen, 6-dic-2026 (límites FINALES): Técnico 2, PYME 4, White Label 8.
-      aparatos: 'El plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4, y el White Label hasta 8.',
+      // Gerente General, 13-dic-2026 (aprobado por Arlen): texto exacto.
+      aparatos: 'El plan Técnico es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?',
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.

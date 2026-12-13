@@ -230,7 +230,11 @@ function decidirHandoff_(texto, ctx) {
       var cosa = '(celular(es)?|dispositivos?|aparatos?|telefonos?|moviles|tablets?|computador(es)?|\\bpcs?\\b|laptops?|portatil(es)?)';
       var pregunta = new RegExp('(cuantos|cuantas)[^?.]{0,30}' + cosa + '|(usar|usarla|usarlo|activar|activarla|instalar|instalarla|tener|tenerla|abrir|abrirla|compartir|compartirla|funciona|funcionar|sirve|puedo|puede|se puede|permite)[^?.]{0,40}' + cosa).test(t);
       if (!pregunta) return false;
-      return !/(\b(9|[1-9]\d+)\b|nueve|diez|once|doce|mas de (8|ocho))/.test(t);
+      if (/(\b(9|[1-9]\d+)\b|nueve|diez|once|doce|mas de (8|ocho))/.test(t)) return false;
+      // Cambiar de celular o preguntar por firma/fotos/PDF/internet no es preguntar cuántos aparatos (13-dic-2026).
+      if (/(cambi(ar|o|e|ando)|perd(i|io|er)|robar|robaron|nuevo celular|otro celular)/.test(t)) return false;
+      if (/(firma|fotos?|pdf|internet)/.test(t) && !/(cuantos|cuantas)/.test(t)) return false;
+      return true;
     }],
     // Devoluciones (ARPA Suite, Arlen 6-dic-2026): no se hacen; solo se aplica si el negocio la pide en reglasHandoff.
     ['devolucion', function () {
