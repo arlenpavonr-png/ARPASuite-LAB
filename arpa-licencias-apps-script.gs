@@ -3376,6 +3376,16 @@ function testRevisarTrialsDia6() {
 
 
 
+/**
+ * CUPOS DE APARATOS (celulares) — dónde queda guardado cada celular:
+ *  1) Pestaña "Dispositivos" (Codigo | DeviceId | FechaActivacion): una fila por celular de una licencia PAGA.
+ *     La revisa checkAndRegisterDevice_ contra DEVICE_LIMITS_ (Pro 1, PYME 3, White Label 5).
+ *     Un plan cuyo texto en la columna PLAN no esté en DEVICE_LIMITS_ (p. ej. "Técnico") NO tiene límite.
+ *  2) Pestaña de licencias (CONFIG.SHEET_NAME, "Llaves" / "Hoja 1"), columna DEVICE_ID: el celular que activó
+ *     una prueba gratis (provisionTrial_). Es otro mecanismo y no cuenta para el cupo de los planes pagos.
+ * Para liberar un cupo NO se borra a mano: use liberarCupoAparato() (más abajo), que limpia ambos sitios,
+ * pide confirmación y deja un registro en la pestaña "RegistroCupos".
+ */
 const DEVICE_LIMITS_ = { 'Pro': 1, 'PYME': 3, 'White Label': 5 };
 
 const DISPOSITIVOS_SHEET_NAME_ = 'Dispositivos';
@@ -3420,6 +3430,148 @@ function getDispositivosSheet_() {
     sheet.getRange(1, 1, 1, DISPOSITIVOS_HEADERS_.length).setValues([DISPOSITIVOS_HEADERS_]);
   }
   return sheet;
+}
+
+// ─── Liberar un cupo de aparato (SOLO administrador, a mano desde el editor) ─────────
+// Nunca se llama desde doGet/doPost: no hay forma de dispararla desde la app ni desde internet.
+// Pasos: 1) listarAparatosDeLicencia('CODIGO')  2) liberarCupoAparato('CODIGO', 'DEVICE')  (vista previa, no cambia nada)
+//        3) liberarCupoAparato('CODIGO', 'DEVICE', 'LIBERAR')  (ahora sí borra y registra).
+
+const REGISTRO_CUPOS_SHEET_NAME_ = 'RegistroCupos';
+const REGISTRO_CUPOS_HEADERS_ = ['Fecha', 'Quien', 'Codigo', 'DeviceId', 'Accion', 'FilasDispositivos', 'CeldasLlaves', 'Detalle'];
+const LIBERAR_CUPO_CONFIRMACION_ = 'LIBERAR';
+const LIBERAR_CUPO_MIN_PREFIJO_ = 8;
+
+/**
+ * Arma el plan (sin tocar nada): qué filas de "Dispositivos" y qué celdas DEVICE_ID de la hoja de licencias
+ * corresponden a ese celular. Es pura (solo recibe matrices) para poder probarla.
+ * @param {string} codigo licencia (se normaliza a mayúsculas)
+ * @param {string} deviceId id completo del celular, o un prefijo de al menos 8 caracteres que sea único
+ * @param {Array<Array>} dispData valores de la pestaña Dispositivos (fila 1 = encabezados)
+ * @param {Array<Array>} licData valores de la hoja de licencias (fila 1 = encabezados)
+ * @param {string} founderCode código fundador (nunca se libera: no tiene límite)
+ */
+function planearLiberarCupo_(codigo, deviceId, dispData, licData, founderCode) {
+  const cod = String(codigo || '').trim().toUpperCase();
+  const dev = String(deviceId || '').trim();
+  if (!cod) return { ok: false, mensaje: 'Falta el código de licencia.' };
+  if (!dev) return { ok: false, mensaje: 'Falta el id del celular. Nunca se liberan todos los celulares a la vez.' };
+  if (cod.indexOf('ARPA-FREE-') === 0) return { ok: false, mensaje: 'Las pruebas gratis no usan cupos de aparatos.' };
+  if (founderCode && cod === String(founderCode).trim().toUpperCase()) {
+    return { ok: false, mensaje: 'El código fundador no tiene límite de aparatos.' };
+  }
+
+  const cols = getColumnMap_(licData && licData[0] ? licData[0] : []);
+  const idsDelCodigo = [];
+  for (let i = 1; i < (dispData || []).length; i++) {
+    if (String(dispData[i][0] || '').trim().toUpperCase() !== cod) continue;
+    const id = String(dispData[i][1] || '').trim();
+    if (id && idsDelCodigo.indexOf(id) < 0) idsDelCodigo.push(id);
+  }
+  for (let r = 1; r < (licData || []).length && cols.codigo >= 0 && cols.deviceId >= 0; r++) {
+    if (String(licData[r][cols.codigo] || '').trim().toUpperCase() !== cod) continue;
+    const id = String(licData[r][cols.deviceId] || '').trim();
+    if (id && idsDelCodigo.indexOf(id) < 0) idsDelCodigo.push(id);
+  }
+
+  let resuelto = idsDelCodigo.filter(function (x) { return x === dev; })[0] || '';
+  if (!resuelto) {
+    if (dev.length < LIBERAR_CUPO_MIN_PREFIJO_) {
+      return { ok: false, mensaje: 'Id de celular no encontrado. Use el id completo (o al menos ' + LIBERAR_CUPO_MIN_PREFIJO_ + ' caracteres).' };
+    }
+    const candidatos = idsDelCodigo.filter(function (x) { return x.indexOf(dev) === 0; });
+    if (candidatos.length > 1) return { ok: false, mensaje: 'Ese prefijo coincide con ' + candidatos.length + ' celulares. Escriba más caracteres.' };
+    resuelto = candidatos[0] || '';
+  }
+  if (!resuelto) return { ok: false, mensaje: 'Esa licencia no tiene registrado ese celular.' };
+
+  const filasDispositivos = [];
+  for (let i = 1; i < (dispData || []).length; i++) {
+    if (String(dispData[i][0] || '').trim().toUpperCase() === cod && String(dispData[i][1] || '').trim() === resuelto) {
+      filasDispositivos.push(i + 1);
+    }
+  }
+  const celdasLlaves = [];
+  for (let r = 1; r < (licData || []).length && cols.codigo >= 0 && cols.deviceId >= 0; r++) {
+    if (String(licData[r][cols.codigo] || '').trim().toUpperCase() === cod && String(licData[r][cols.deviceId] || '').trim() === resuelto) {
+      celdasLlaves.push({ fila: r + 1, columna: cols.deviceId + 1 });
+    }
+  }
+  return {
+    ok: true, codigo: cod, deviceId: resuelto,
+    filasDispositivos: filasDispositivos, celdasLlaves: celdasLlaves,
+    celularesRegistrados: idsDelCodigo.length
+  };
+}
+
+/** Lista los celulares registrados de una licencia (para saber cuál liberar). No cambia nada. */
+function listarAparatosDeLicencia(codigo) {
+  const cod = String(codigo || '').trim().toUpperCase();
+  const lista = [];
+  const data = getDispositivosSheet_().getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0] || '').trim().toUpperCase() === cod) {
+      lista.push({ deviceId: String(data[i][1] || '').trim(), desde: data[i][2] });
+    }
+  }
+  Logger.log(JSON.stringify(lista));
+  return lista;
+}
+
+function getRegistroCuposSheet_() {
+  const ss = SpreadsheetApp.openById(CONFIG.SHEET_ID);
+  let sheet = ss.getSheetByName(REGISTRO_CUPOS_SHEET_NAME_);
+  if (!sheet) {
+    sheet = ss.insertSheet(REGISTRO_CUPOS_SHEET_NAME_);
+    sheet.getRange(1, 1, 1, REGISTRO_CUPOS_HEADERS_.length).setValues([REGISTRO_CUPOS_HEADERS_]);
+  }
+  return sheet;
+}
+
+/**
+ * Libera el cupo de UN celular: borra su fila en "Dispositivos" y vacía su DEVICE_ID en la hoja de licencias.
+ * NUNCA borra la fila de la licencia ni los datos del cliente.
+ * Sin confirmar === 'LIBERAR' solo muestra qué haría (vista previa). Con confirmación borra y deja registro en "RegistroCupos".
+ * @return {{ok:boolean, ejecutado?:boolean, mensaje:string}}
+ */
+function liberarCupoAparato(codigo, deviceId, confirmar) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const dispSheet = getDispositivosSheet_();
+    const licSheet = getLicenseSheet_();
+    const plan = planearLiberarCupo_(
+      codigo, deviceId,
+      dispSheet.getDataRange().getValues(), licSheet.getDataRange().getValues(),
+      (typeof getFounderCode_ === 'function' ? getFounderCode_() : '')
+    );
+    if (!plan.ok) {
+      Logger.log('liberarCupoAparato: ' + plan.mensaje);
+      return plan;
+    }
+    const resumen = plan.filasDispositivos.length + ' fila(s) en Dispositivos y ' + plan.celdasLlaves.length + ' celda(s) DEVICE_ID en la hoja de licencias';
+    if (String(confirmar || '') !== LIBERAR_CUPO_CONFIRMACION_) {
+      const msg = 'VISTA PREVIA (no se cambió nada): ' + plan.codigo + ' / ' + plan.deviceId + ' → se borrarían ' + resumen +
+        '. Para liberar, vuelva a correr con el tercer dato "' + LIBERAR_CUPO_CONFIRMACION_ + '".';
+      Logger.log(msg);
+      return Object.assign({ ejecutado: false, mensaje: msg }, plan);
+    }
+    // De abajo hacia arriba, para que los números de fila no se muevan al borrar.
+    plan.filasDispositivos.slice().sort(function (a, b) { return b - a; }).forEach(function (fila) { dispSheet.deleteRow(fila); });
+    plan.celdasLlaves.forEach(function (c) { licSheet.getRange(c.fila, c.columna).setValue(''); });
+    let quien = '';
+    try { quien = Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail() || ''; } catch (e) { quien = ''; }
+    getRegistroCuposSheet_().appendRow([
+      new Date(), quien, plan.codigo, plan.deviceId, 'LIBERAR',
+      plan.filasDispositivos.join(','), plan.celdasLlaves.map(function (c) { return c.fila; }).join(','),
+      'celulares antes: ' + plan.celularesRegistrados
+    ]);
+    const ok = 'Cupo liberado: ' + plan.codigo + ' / ' + plan.deviceId + ' (' + resumen + '). Registrado en "' + REGISTRO_CUPOS_SHEET_NAME_ + '".';
+    Logger.log(ok);
+    return Object.assign({ ejecutado: true, mensaje: ok }, plan);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ─── Respaldo completo en Google Drive (suite y NEXT) ──────────────────────
