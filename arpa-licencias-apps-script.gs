@@ -3646,12 +3646,22 @@ function liberarCupoAparato(codigo, deviceId, confirmar) {
     // De abajo hacia arriba, para que los números de fila no se muevan al borrar.
     plan.filasDispositivos.slice().sort(function (a, b) { return b - a; }).forEach(function (fila) { dispSheet.deleteRow(fila); });
     plan.celdasLlaves.forEach(function (c) { licSheet.getRange(c.fila, c.columna).setValue(''); });
+    // También se borra la llave de ese celular (pestaña "Llaves"): si no, seguiría ocupando un cupo de llaves.
+    const llavesSheet = getLlavesSheet_();
+    const llavesData = llavesSheet.getDataRange().getValues();
+    let llavesBorradas = 0;
+    for (let k = llavesData.length - 1; k >= 1; k--) {
+      if (String(llavesData[k][0] || '').trim().toUpperCase() === plan.codigo && String(llavesData[k][1] || '').trim() === plan.deviceId) {
+        llavesSheet.deleteRow(k + 1);
+        llavesBorradas++;
+      }
+    }
     let quien = '';
     try { quien = Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail() || ''; } catch (e) { quien = ''; }
     getRegistroCuposSheet_().appendRow([
       new Date(), quien, plan.codigo, plan.deviceId, 'LIBERAR',
       plan.filasDispositivos.join(','), plan.celdasLlaves.map(function (c) { return c.fila; }).join(','),
-      'celulares antes: ' + plan.celularesRegistrados
+      'celulares antes: ' + plan.celularesRegistrados + ', llaves borradas: ' + llavesBorradas
     ]);
     const ok = 'Cupo liberado: ' + plan.codigo + ' / ' + plan.deviceId + ' (' + resumen + '). Registrado en "' + REGISTRO_CUPOS_SHEET_NAME_ + '".';
     Logger.log(ok);

@@ -172,3 +172,22 @@ test('no cambia lo que ya existía: fundador y pruebas gratis siguen sin límite
   assert.ok(llenar(sb, 'Founder', 'ARPA-FOUNDER-X', 12).every(Boolean));
   assert.ok(llenar(sb, 'Free', 'ARPA-FREE-ZZZ', 12).every(Boolean));
 });
+
+test('liberar también borra la llave de ese celular (pestaña Llaves) y no las de otros', () => {
+  const { sb, hojas } = load();
+  hojas.Llaves = fakeSheet('Llaves', [
+    ['Codigo', 'DeviceId', 'Llave', 'Creada', 'UltimoUso'],
+    ['ARPA-PYME-BBB', 'bbb-celular-0001', 'k1', new Date(), new Date()],
+    ['ARPA-PYME-BBB', 'bbb-celular-0002', 'k2', new Date(), new Date()],
+    ['ARPA-PRO-AAA', 'cel-viejo-0001', 'k3', new Date(), new Date()],
+  ]);
+  const prev = sb.liberarCupoAparato('ARPA-PYME-BBB', 'bbb-celular-0002');
+  assert.strictEqual(prev.ejecutado, false);
+  assert.strictEqual(hojas.Llaves.values.length, 4, 'la vista previa no borra llaves');
+  const r = sb.liberarCupoAparato('ARPA-PYME-BBB', 'bbb-celular-0002', 'LIBERAR');
+  assert.strictEqual(r.ejecutado, true);
+  assert.strictEqual(hojas.Llaves.values.length, 3);
+  assert.ok(!hojas.Llaves.values.some((f) => f[1] === 'bbb-celular-0002'), 'la llave del celular liberado ya no está');
+  assert.ok(hojas.Llaves.values.some((f) => f[1] === 'bbb-celular-0001') && hojas.Llaves.values.some((f) => f[1] === 'cel-viejo-0001'), 'las demás siguen');
+  assert.match(hojas.RegistroCupos.values[1][7], /llaves borradas: 1/);
+});
