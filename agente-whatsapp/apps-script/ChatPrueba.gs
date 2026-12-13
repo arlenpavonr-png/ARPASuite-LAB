@@ -68,8 +68,10 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var paisDicho = negocio.usaPais
     ? paisDichoDistinto_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }), pais) : '';
   if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
-  var fija = respuestaFija_(negocio, plan.handoff, pais);
-  if (fija && plan.handoff === 'persona' && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
+  if (plan.handoff === 'paypal' && pais === 'Colombia') plan.handoff = '';
+  var yaPagoCli = plan.handoff === 'devolucion' && clienteYaPago_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }));
+  var fija = respuestaFija_(negocio, plan.handoff, pais, { yaPago: yaPagoCli });
+  if (fija && (plan.handoff === 'persona' || plan.handoff === 'devolucion') && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) return { texto: fija, nota: (negocio.sinAvisoFija || []).indexOf(plan.handoff) !== -1 || yaPasado ? 'Respuesta fija. No avisa a Arlen.' : 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
   if (paisDicho) {
     plan.sinPrecios = true;

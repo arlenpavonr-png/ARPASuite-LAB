@@ -199,9 +199,12 @@ function procesarEvento_(ev, config, ahoraMs) {
   // Si dice estar en otro país, la plantilla de precios no va: sigue el camino de "sin precios" y Arlen confirma.
   if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
   // Persona, IVA, crédito, precios...: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
-  var fija = respuestaFija_(negocio, plan.handoff, paisNum);
+  // PayPal en Colombia: no hay respuesta fija (lo coordina Arlen).
+  if (plan.handoff === 'paypal' && paisNum === 'Colombia') plan.handoff = '';
+  var yaPagoCli = plan.handoff === 'devolucion' && clienteYaPago_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']));
+  var fija = respuestaFija_(negocio, plan.handoff, paisNum, { yaPago: yaPagoCli });
   // Pide una persona y Arlen ya tiene el caso: un solo aviso (la pausa del chat sí se aplica).
-  if (fija && plan.handoff === 'persona' && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
+  if (fija && (plan.handoff === 'persona' || plan.handoff === 'devolucion') && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) {
     var avisaFija = (negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1 && (!yaPasado || (plan.handoff === 'persona' && !negocio.usaPais));
     entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija' + (avisaFija ? ',' + MARCA_PASADO_A_ARLEN : ''), hoja, ahoraMs);
