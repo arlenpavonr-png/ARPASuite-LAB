@@ -845,6 +845,23 @@ function yaSePasoEnTextos_(historial) {
   });
 }
 
+/**
+ * Quita de un texto las frases completas que cumplan `patron` (RegExp sin banderas g). Los enlaces y dominios
+ * (https://..., arpatechnologyglobal.com) no cuentan como fin de frase, así nunca se corta una frase a la mitad.
+ */
+function quitarFrases_(texto, patron) {
+  var guardados = [];
+  var protegido = String(texto || '').replace(/(https?:\/\/[^\s]+|\b[\w-]+(\.[\w-]+)+(\/[^\s]*)?)/g, function (m) {
+    var fin = (m.match(/[.,;:!?)]+$/) || [''])[0];
+    var url = fin ? m.slice(0, m.length - fin.length) : m;
+    guardados.push(url);
+    return '\u0001' + (guardados.length - 1) + '\u0002' + fin;
+  });
+  var re = new RegExp('[^.!?\\n]*(?:' + patron.source + ')[^.!?\\n]*[.!?]?[ \\t]*', 'gi');
+  var sin = protegido.replace(re, ' ').replace(/[ \t]{2,}/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return sin.replace(/\u0001(\d+)\u0002/g, function (m, i) { return guardados[Number(i)]; });
+}
+
 /** Aviso a Arlen cuando el robot descarta un mensaje de más de 120 min (Gerente General, 13-dic-2026). */
 function textoAvisoMensajeViejo_(cliente, texto) {
   var t = String(texto || '').replace(/\s+/g, ' ').trim();
@@ -956,21 +973,20 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   var limpio = limpiarRespuesta_(textoClaude);
   // Si ya se le pasó el caso a Arlen, se quita la frase "le paso su caso a Arlen..." por si Claude la repite (una sola vez por conversación).
   if (plan && (plan.yaPasado || plan.sinHandoff)) {
-    var sinFrase = limpio.replace(/[^.!?\n]*(?<![A-Za-zÁ-ú])(paso|pase|pasé|pasare|pasaré|pasamos|traslado|trasladé|comparto|derivo|escalo|reenvio|reenvío)(?![A-Za-zÁ-ú])[^.!?\n]*\bArlen[^.!?\n]*[.!?]?/gi, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    var sinFrase = quitarFrases_(limpio, /(?<![A-Za-zÁ-ú])(paso|pase|pasé|pasare|pasaré|pasamos|traslado|trasladé|comparto|derivo|escalo|reenvio|reenvío)(?![A-Za-zÁ-ú])[^.!?\n]*\bArlen/);
     limpio = sinFrase || 'Arlen ya tiene su caso y le responde lo antes posible.';
   }
   // Cliente molesto: nada de prueba gratis ni venta (Gerente General, 13-dic-2026). Se quitan esas frases.
   if (plan && (plan.handoff === 'molesto' || plan.molesto) && negocio.usaPais) {
-    var sinPrueba = limpio.split('\n').map(function (l) {
-      return l.replace(/[^.!?]*(prueb[ae]|probar|gratis|7 d[ií]as)[^.!?]*[.!?]?\s*/gi, '');
-    }).join('\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    var sinPrueba = quitarFrases_(limpio, /prueb[ae]|probar|gratis|7 d[ií]as/);
     if (sinPrueba) limpio = sinPrueba;
   }
   // Pago solo por Gumroad: no se deja abierta "otra forma de pago" (Gerente General, 13-dic-2026).
   if (negocio.usaPais) {
-    var sinOtra = limpio.replace(/[^.!?\n]*(otra forma|otro medio|otras formas)[^.!?\n]*[.!?]?\s*/gi, '').trim();
+    var sinOtra = quitarFrases_(limpio, /otra forma|otro medio|otras formas/);
     if (sinOtra) limpio = sinOtra;
   }
+  if (negocio.usaPais) limpio = limpio.replace(/Fuera de (Colombia|México|Mexico),?\s*el pago/g, 'El pago');
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
   var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);
