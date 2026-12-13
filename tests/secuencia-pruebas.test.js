@@ -104,7 +104,10 @@ const sandbox = {
   UrlFetchApp: { fetch: () => { networkCalls += 1; } },
   Logger: { log: (m) => logs.push(String(m)) },
   Session: { getScriptTimeZone: () => 'America/Bogota' },
+  CacheService: { getScriptCache: () => { const m = {}; return { get: (k) => (k in m ? m[k] : null), put: (k, v) => { m[k] = v; }, remove: (k) => { delete m[k]; } }; } },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: () => null, setProperty() {} }) },
   Utilities: {
+    getUuid: () => require('crypto').randomUUID(),
     formatDate(d, tz, fmt) {
       const dd = String(d.getDate()).padStart(2, '0');
       const mm = String(d.getMonth() + 1).padStart(2, '0');

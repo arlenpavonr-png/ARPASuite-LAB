@@ -120,7 +120,9 @@ function loadServer(ventas, opts) {
     },
     Logger: { log() {} },
     Session: { getScriptTimeZone: () => 'America/Bogota' },
+    CacheService: { getScriptCache: () => { const m = {}; return { get: (k) => (k in m ? m[k] : null), put: (k, v) => { m[k] = v; }, remove: (k) => { delete m[k]; } }; } },
     Utilities: {
+      getUuid: () => require('crypto').randomUUID(),
       formatDate(d, tz, fmt) {
         const dd = String(d.getDate()).padStart(2, '0');
         const mm = String(d.getMonth() + 1).padStart(2, '0');
@@ -149,7 +151,7 @@ test('crea una licencia PRO desde la fila y envía el correo con el código', ()
   assert.strictEqual(r.errores, 0);
   const lic = sheets['Hoja 1'].data;
   const nueva = lic[lic.length - 1];
-  assert.strictEqual(nueva[0], 'ARPA-PRO-0008', 'sigue la numeración existente');
+  assert.match(nueva[0], /^ARPA-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/, 'código nuevo al azar (como producción)');
   assert.strictEqual(nueva[1], 'Pro');
   assert.strictEqual(nueva[2], 'Ana Gómez');
   assert.strictEqual(nueva[3], 'ana@correo.com', 'email en minúsculas, como Gumroad');
@@ -157,12 +159,12 @@ test('crea una licencia PRO desde la fila y envía el correo con el código', ()
   const dias = Math.round((nueva[4] - new Date()) / 86400000);
   assert.ok(dias >= 364 && dias <= 365, 'vence en 365 días');
   const fila = sheets.VentasManuales.data[1];
-  assert.strictEqual(fila[col('Codigo')], 'ARPA-PRO-0008');
+  assert.strictEqual(fila[col('Codigo')], nueva[0]);
   assert.ok(/^Enviado \d{2}\/\d{2}\/\d{4}$/.test(fila[col('Estado')]), 'Estado "Enviado <fecha>"');
   assert.ok(isDate(fila[col('Fecha')]), 'llena la Fecha si estaba vacía');
   assert.strictEqual(mails.length, 1);
   assert.strictEqual(mails[0].to, 'ana@correo.com');
-  assert.ok(mails[0].subject.includes('ARPA-PRO-0008') && mails[0].htmlBody.includes('ARPA-PRO-0008'), 'el correo lleva el código');
+  assert.ok(mails[0].subject.includes(nueva[0]) && mails[0].htmlBody.includes(nueva[0]), 'el correo lleva el código');
   assert.ok(alerts.some((a) => typeof a === 'string' && a.includes('1 licencia creada')), 'aviso final');
   assert.strictEqual(isLocked(), false, 'suelta el candado');
   assert.ok(sheets.Debug && sheets.Debug.data.some((r) => r[1] === 'venta_manual_licencia'), 'queda en Debug');
@@ -205,8 +207,8 @@ test('rechaza email inválido, plan Free, plan desconocido y datos faltantes', (
   assert.ok(/^ERROR: falta el Plan/.test(estado(5)));
   assert.strictEqual(estado(6), '', 'fila vacía se ignora');
   for (let i = 1; i <= 5; i++) assert.strictEqual(sheets.VentasManuales.data[i][col('Codigo')], '', 'error: sin código');
-  assert.strictEqual(sheets.VentasManuales.data[7][col('Codigo')], 'ARPA-PYME-0001');
-  assert.strictEqual(sheets.VentasManuales.data[8][col('Codigo')], 'ARPA-WL-0001');
+  assert.match(sheets.VentasManuales.data[7][col('Codigo')], /^ARPA-PYME-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.match(sheets.VentasManuales.data[8][col('Codigo')], /^ARPA-WL-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   assert.strictEqual(r.creadas, 2);
   assert.strictEqual(r.errores, 5);
   assert.strictEqual(mails.length, 2, 'solo correos de las válidas');
@@ -239,7 +241,7 @@ test('si el correo falla, la licencia queda anotada y no se duplica', () => {
   const r = s.sb.procesarVentasManuales();
   const fila = s.sheets.VentasManuales.data[1];
   assert.strictEqual(r.errores, 1);
-  assert.strictEqual(fila[col('Codigo')], 'ARPA-PRO-0008');
+  assert.match(fila[col('Codigo')], /^ARPA-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   assert.ok(/correo falló/.test(fila[col('Estado')]));
   s.sb.procesarVentasManuales();
   assert.strictEqual(s.sheets['Hoja 1'].data.length, 3, 'no crea otra licencia al reintentar');
@@ -252,8 +254,9 @@ test('la fila de licencia tiene los mismos campos que una venta de Gumroad', () 
   const lic = sheets['Hoja 1'].data;
   const gum = lic[2];
   const man = lic[3];
-  assert.strictEqual(gum[0], 'ARPA-PRO-0008', 'venta Gumroad creada');
-  assert.strictEqual(man[0], 'ARPA-PRO-0009', 'venta manual sigue la numeración');
+  assert.match(gum[0], /^ARPA-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/, 'venta Gumroad creada');
+  assert.match(man[0], /^ARPA-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/, 'venta manual con código al azar');
+  assert.notStrictEqual(gum[0], man[0]);
   assert.strictEqual(gum.length, man.length);
   assert.deepStrictEqual(gum.map((v) => v !== ''), man.map((v) => v !== ''), 'mismas columnas llenas');
   assert.strictEqual(gum[1], man[1], 'mismo PLAN');
@@ -277,7 +280,7 @@ test('columnas faltantes se agregan al final sin mover las de Arlen', () => {
   assert.deepStrictEqual(h.slice(0, 4), ['Nombre', 'Email', 'Plan', 'Notas']);
   assert.ok(h.includes('Codigo') && h.includes('Estado') && h.includes('Referencia'));
   assert.strictEqual(r.creadas, 1);
-  assert.strictEqual(sheets.VentasManuales.data[1][h.indexOf('Codigo')], 'ARPA-PRO-0008');
+  assert.match(sheets.VentasManuales.data[1][h.indexOf('Codigo')], /^ARPA-PRO-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 });
 
 test('menú ARPA y uso sin menú (editor)', () => {
