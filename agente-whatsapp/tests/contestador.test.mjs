@@ -1206,3 +1206,8 @@ test('v39: lo anterior a la conexión de 360dialog (8-dic) no genera borradores 
   const ev = gs.parsearWebhook_({ entry: [{ changes: [{ field: 'history', value: { metadata: { phone_number_id: '1' }, history: [{ threads: [{ id: '573001112233', messages: [{ id: 'x', from: '573001112233', timestamp: '1796000000', type: 'text', text: { body: 'viejo' } }] }] }] } }] }] });
   assert.equal(ev.length, 0);
 });
+
+test('v39: el chat de prueba acepta ?tel= (solo dígitos) para simular el país del cliente', () => {
+  const html = String(gs.HTML_CHAT_PRUEBA.join ? gs.HTML_CHAT_PRUEBA.join('\n') : gs.HTML_CHAT_PRUEBA);
+  assert.ok(html.includes('TEL="__TEL__"') && html.includes('responderPrueba(TOKEN,hist,NEGOCIO,TEL||undefined)'));
+});

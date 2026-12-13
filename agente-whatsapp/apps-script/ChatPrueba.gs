@@ -26,10 +26,10 @@ function negocioPrueba_(clave) {
   return NEGOCIOS[clave] || NEGOCIOS.automatismos;
 }
 
-function chatPrueba_(token, clave) {
+function chatPrueba_(token, clave, tel) {
   if (!chatPruebaValido_(token)) return ContentService.createTextOutput('ARPA contestador');
   var negocio = negocioPrueba_(clave);
-  var html = HTML_CHAT_PRUEBA.replace('__TOKEN__', token).replace('__NEGOCIO__', negocio.clave)
+  var html = HTML_CHAT_PRUEBA.replace('__TOKEN__', token).replace('__NEGOCIO__', negocio.clave).replace('__TEL__', String(tel || '').replace(/\D/g, '').slice(0, 15))
     .split('__NOMBRE__').join(negocio.nombre);
   return HtmlService.createHtmlOutput(html)
     .setTitle('Prueba del robot · ' + negocio.nombre)
@@ -105,13 +105,13 @@ var HTML_CHAT_PRUEBA = [
   '<form id="f"><button type="button" class="sec" id="foto" title="Simular que el cliente manda una foto">📷</button>',
   '<textarea id="t" placeholder="Escriba un mensaje"></textarea><button id="b">Enviar</button></form>',
   '<script>',
-  'var TOKEN="__TOKEN__",NEGOCIO="__NEGOCIO__",hist=[],chat=document.getElementById("chat"),t=document.getElementById("t"),b=document.getElementById("b"),fb=document.getElementById("foto");',
+  'var TOKEN="__TOKEN__",NEGOCIO="__NEGOCIO__",TEL="__TEL__",hist=[],chat=document.getElementById("chat"),t=document.getElementById("t"),b=document.getElementById("b"),fb=document.getElementById("foto");',
   'function burbuja(cls,txt){var d=document.createElement("div");d.className=cls;d.textContent=txt;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}',
   'function ocupado(s){b.disabled=fb.disabled=s;}',
   'function mandar(tipo,txt){hist.push({rol:"cliente",tipo:tipo,texto:txt});burbuja("m yo",tipo==="image"?"📷 (foto de la puerta)":txt);',
   ' var esp=burbuja("m el","escribiendo…");ocupado(true);',
   ' google.script.run.withSuccessHandler(function(r){esp.textContent=r.texto;hist.push({rol:"asistente",tipo:"text",texto:r.texto});if(r.nota)burbuja("nota",r.nota);ocupado(false);t.focus();})',
-  ' .withFailureHandler(function(e){esp.textContent="(Error: "+e.message+")";ocupado(false);}).responderPrueba(TOKEN,hist,NEGOCIO);}',
+  ' .withFailureHandler(function(e){esp.textContent="(Error: "+e.message+")";ocupado(false);}).responderPrueba(TOKEN,hist,NEGOCIO,TEL||undefined);}',
   'document.getElementById("f").addEventListener("submit",function(e){e.preventDefault();var x=t.value.trim();if(!x||b.disabled)return;t.value="";mandar("text",x);});',
   't.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();document.getElementById("f").requestSubmit();}});',
   'fb.addEventListener("click",function(){if(!fb.disabled)mandar("image","");});',
