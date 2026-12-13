@@ -1060,8 +1060,89 @@
     });
   }
 
+  /**
+   * Cobros de partida por oficio (valores base en COP; se convierten a la moneda del país).
+   * Automatismos y "otro" no tienen lista propia: siguen con los cobros de siempre.
+   */
+  const COBROS_PRESETS = {
+    plomeria: [
+      { es: 'Visita y diagnóstico', en: 'Visit and diagnosis', cop: 80000 },
+      { es: 'Detección y reparación de fuga', en: 'Leak detection and repair', cop: 180000 },
+      { es: 'Instalación de grifería o sanitario', en: 'Faucet or fixture installation', cop: 150000 },
+      { es: 'Mano de obra (hora)', en: 'Labor (hour)', cop: 60000 }
+    ],
+    electricidad: [
+      { es: 'Visita y diagnóstico', en: 'Visit and diagnosis', cop: 80000 },
+      { es: 'Revisión de tablero eléctrico', en: 'Electrical panel check', cop: 190000 },
+      { es: 'Instalación de punto eléctrico', en: 'Electrical point installation', cop: 70000 },
+      { es: 'Mano de obra (hora)', en: 'Labor (hour)', cop: 65000 }
+    ],
+    refrigeracion: [
+      { es: 'Visita y diagnóstico', en: 'Visit and diagnosis', cop: 90000 },
+      { es: 'Mantenimiento preventivo de aire', en: 'Preventive A/C maintenance', cop: 150000 },
+      { es: 'Instalación de equipo', en: 'Unit installation', cop: 350000 },
+      { es: 'Recarga de gas refrigerante', en: 'Refrigerant recharge', cop: 180000 }
+    ],
+    metalmecanica: [
+      { es: 'Visita y toma de medidas', en: 'Visit and measurements', cop: 70000 },
+      { es: 'Cambio de chapa o cerradura', en: 'Lock replacement', cop: 160000 },
+      { es: 'Fabricación a la medida', en: 'Custom fabrication', cop: 350000 },
+      { es: 'Mano de obra (hora)', en: 'Labor (hour)', cop: 65000 }
+    ],
+    cctv: [
+      { es: 'Visita técnica', en: 'Technical visit', cop: 85000 },
+      { es: 'Instalación de cámara', en: 'Camera installation', cop: 120000 },
+      { es: 'Configuración en el celular', en: 'Phone setup', cop: 80000 },
+      { es: 'Mantenimiento del sistema', en: 'System maintenance', cop: 150000 }
+    ],
+    gas: [
+      { es: 'Visita y revisión', en: 'Visit and inspection', cop: 85000 },
+      { es: 'Prueba de hermeticidad', en: 'Leak-tightness test', cop: 150000 },
+      { es: 'Instalación de gasodoméstico', en: 'Gas appliance installation', cop: 160000 },
+      { es: 'Mano de obra (hora)', en: 'Labor (hour)', cop: 65000 }
+    ],
+    solar: [
+      { es: 'Visita y estudio de consumo', en: 'Visit and consumption study', cop: 120000 },
+      { es: 'Instalación de panel (por unidad)', en: 'Panel installation (each)', cop: 250000 },
+      { es: 'Limpieza y mantenimiento', en: 'Cleaning and maintenance', cop: 150000 },
+      { es: 'Mano de obra (hora)', en: 'Labor (hour)', cop: 70000 }
+    ],
+    plagas: [
+      { es: 'Visita e inspección', en: 'Visit and inspection', cop: 70000 },
+      { es: 'Fumigación general', en: 'General fumigation', cop: 150000 },
+      { es: 'Control de roedores', en: 'Rodent control', cop: 130000 },
+      { es: 'Seguimiento', en: 'Follow-up visit', cop: 60000 }
+    ],
+    linea_blanca: [
+      { es: 'Diagnóstico', en: 'Diagnosis', cop: 60000 },
+      { es: 'Reparación', en: 'Repair', cop: 120000 },
+      { es: 'Cambio de repuesto (mano de obra)', en: 'Part replacement (labor)', cop: 80000 },
+      { es: 'Mantenimiento', en: 'Maintenance', cop: 100000 }
+    ],
+    taller_motos: [
+      { es: 'Diagnóstico', en: 'Diagnosis', cop: 30000 },
+      { es: 'Cambio de aceite y mantenimiento', en: 'Oil change and service', cop: 60000 },
+      { es: 'Reparación', en: 'Repair', cop: 100000 },
+      { es: 'Mano de obra (hora)', en: 'Labor (hour)', cop: 40000 }
+    ],
+    construccion: [
+      { es: 'Visita y cotización', en: 'Visit and quote', cop: 70000 },
+      { es: 'Instalación de drywall (por m²)', en: 'Drywall installation (per m²)', cop: 45000 },
+      { es: 'Estuco y pintura (por m²)', en: 'Plaster and paint (per m²)', cop: 25000 },
+      { es: 'Mano de obra (día)', en: 'Labor (day)', cop: 120000 }
+    ]
+  };
+
+  function getCobrosPreset(oficioId) {
+    const id = normalizeOficioId(oficioId);
+    const list = COBROS_PRESETS[id];
+    return list ? list.map((x) => ({ es: x.es, en: x.en, cop: x.cop })) : null;
+  }
+
   global.ArpaOficios = {
     OFICIO_AUTOMATISMOS,
+    COBROS_PRESETS,
+    getCobrosPreset,
     OFICIOS,
     SEED_CATALOGS,
     SEED_CATALOG_BUILDERS,

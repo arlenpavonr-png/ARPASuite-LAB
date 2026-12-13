@@ -230,13 +230,30 @@
 
   const IMPORT_HEADERS = {
     nombre: 'nom',
+    producto: 'nom',
+    nombredelproducto: 'nom',
+    descripcion: 'nom',
+    item: 'nom',
+    articulo: 'nom',
+    servicio: 'nom',
     referencia: 'cod',
+    ref: 'cod',
+    codigo: 'cod',
+    sku: 'cod',
     precio: 'pvp',
     preciounitario: 'pvp',
+    preciodeventa: 'pvp',
+    precioventa: 'pvp',
+    valor: 'pvp',
+    tarifa: 'pvp',
+    costo: 'pvp',
     pvp: 'pvp',
     unidad: 'unidad',
+    und: 'unidad',
     marca: 'marca',
-    categoria: 'categoria'
+    categoria: 'categoria',
+    grupo: 'categoria',
+    rubro: 'categoria'
   };
 
   function escapeHtml(str) {
@@ -251,7 +268,21 @@
   }
 
   function parsePvp(value) {
-    const n = Number(String(value).replace(/[^\d.-]/g, ''));
+    if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : 0;
+    // Acepta "15.000", "15,000", "$ 1.250.000", "1.250,50", "12.5" y "S/ 85".
+    let t = String(value == null ? '' : value).replace(/[^\d.,-]/g, '');
+    if (/^\d{1,3}([.,]\d{3})+$/.test(t)) {
+      t = t.replace(/[.,]/g, '');
+    } else if (/^\d{1,3}(\.\d{3})+,\d+$/.test(t)) {
+      t = t.replace(/\./g, '').replace(',', '.');
+    } else if (/^\d{1,3}(,\d{3})+\.\d+$/.test(t)) {
+      t = t.replace(/,/g, '');
+    } else if (/^\d+,\d{1,2}$/.test(t)) {
+      t = t.replace(',', '.');
+    } else {
+      t = t.replace(/,/g, '');
+    }
+    const n = Number(t);
     return Number.isFinite(n) && n >= 0 ? n : 0;
   }
 
@@ -822,6 +853,8 @@
                 <button type="button" class="btn-catalogo-import btn-catalogo-seed-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.cargar_catalogo_base">📦 Cargar catálogo base (${seedCount})</button>
                 <button type="button" class="btn-catalogo-import btn-catalogo-maestro-oficio" data-oficio="${escapeHtml(oficioId)}">☁️ Catálogo maestro</button>
                 <button type="button" class="btn-catalogo-import btn-catalogo-add-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.agregar_producto">+ Agregar producto</button>
+                <button type="button" class="btn-catalogo-import btn-catalogo-pegar-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.pegar_lista">📋 Pegar lista</button>
+                <button type="button" class="btn-catalogo-import btn-catalogo-importar-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.importar">📥 Importar Excel/CSV</button>
               </div>
               <p class="catalogo-fx-notice" hidden data-i18n="cat.aviso.precios_convertidos">Precios de referencia convertidos desde Colombia. Revísalos antes de cotizar.</p>
               <span id="catalogo-count-${escapeHtml(oficioId)}" class="catalogo-count"></span>
@@ -853,6 +886,14 @@
       container.querySelector(`.btn-catalogo-add-oficio[data-oficio="${oficioId}"]`)?.addEventListener('click', () => {
         currentOficioId = oficioId;
         onFabClick();
+      });
+      container.querySelector(`.btn-catalogo-pegar-oficio[data-oficio="${oficioId}"]`)?.addEventListener('click', () => {
+        currentOficioId = oficioId;
+        openPasteModal(oficioId);
+      });
+      container.querySelector(`.btn-catalogo-importar-oficio[data-oficio="${oficioId}"]`)?.addEventListener('click', () => {
+        currentOficioId = oficioId;
+        triggerImportPicker();
       });
       container.querySelector(`#catalogo-section-${oficioId}`)?.addEventListener('focusin', () => {
         currentOficioId = oficioId;
@@ -1122,13 +1163,21 @@
     return XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
   }
 
+  function parseExcelMatrix(buffer) {
+    const XLSX = global.XLSX;
+    if (!XLSX) throw new Error('No se pudo cargar la librería SheetJS.');
+    const wb = XLSX.read(buffer, { type: 'array' });
+    const sheetName = wb.SheetNames[0];
+    if (!sheetName) return [];
+    return XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+  }
+
   function validateImportRow(mapped) {
     const nom = String(mapped.nom || '').trim();
     const cod = String(mapped.cod || '').trim();
     const pvp = parsePvp(mapped.pvp);
     const errors = [];
     if (!nom) errors.push('Falta nombre');
-    if (!cod) errors.push('Falta referencia');
     if (pvp <= 0) errors.push('Precio inválido');
     return {
       nom,
@@ -1140,6 +1189,71 @@
       valid: errors.length === 0,
       errors: errors.join(', ')
     };
+  }
+
+  const KNOWN_FIELDS = ['nom', 'cod', 'pvp', 'unidad', 'marca', 'categoria'];
+  const CANON_HEADER = { nom: 'nombre', cod: 'referencia', pvp: 'precio', unidad: 'unidad', marca: 'marca', categoria: 'categoria' };
+
+  function cellText(v) {
+    return String(v == null ? '' : v).trim();
+  }
+
+  function looksNumeric(v) {
+    const t = cellText(v);
+    return !!t && /^[\s$S/.,\d-]+$/.test(t) && /\d/.test(t);
+  }
+
+  /**
+   * Convierte una tabla (lista de filas de celdas) en filas con encabezados conocidos.
+   * Con encabezados reconocibles (nombre, producto, precio, valor…) los usa; sin ellos,
+   * toma como nombre la primera celda de texto y como precio la última celda con número.
+   */
+  function matrixToRawRows(matrix) {
+    const rows = (matrix || []).filter((r) => Array.isArray(r) && r.some((c) => cellText(c)));
+    if (!rows.length) return [];
+    const first = rows[0].map((c) => IMPORT_HEADERS[normalizeHeaderKey(c)] || '');
+    const known = first.filter((f) => KNOWN_FIELDS.includes(f));
+    const hasHeader = known.includes('nom') || known.length >= 2;
+    const out = [];
+    if (hasHeader) {
+      rows.slice(1).forEach((r) => {
+        const o = {};
+        first.forEach((f, i) => {
+          if (f && o[CANON_HEADER[f]] === undefined) o[CANON_HEADER[f]] = r[i] == null ? '' : r[i];
+        });
+        out.push(o);
+      });
+      return out;
+    }
+    rows.forEach((r) => {
+      const cells = r.map(cellText);
+      let nameIdx = cells.findIndex((c) => c && !looksNumeric(c));
+      if (nameIdx < 0) nameIdx = 0;
+      let priceIdx = -1;
+      for (let i = cells.length - 1; i >= 0; i--) {
+        if (i !== nameIdx && looksNumeric(cells[i])) { priceIdx = i; break; }
+      }
+      out.push({ nombre: cells[nameIdx] || '', precio: priceIdx >= 0 ? cells[priceIdx] : '' });
+    });
+    return out;
+  }
+
+  /** Texto pegado (una línea por producto) → tabla. Entiende tabulaciones de Excel, ; | y "nombre - 15.000". */
+  function pastedTextToMatrix(text) {
+    const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return lines.map((line) => {
+      if (line.includes('\t')) return line.split('\t').map((c) => c.trim());
+      if (line.includes(';')) return parseCSVLine(line, ';');
+      if (line.includes('|')) return line.split('|').map((c) => c.trim());
+      const m = line.match(/^(.*?)[\s:=-]*(?:\$|S\/)?\s*(\d[\d.,]*)\s*$/);
+      if (m && m[1].trim()) return [m[1].trim().replace(/[\s:=-]+$/, ''), m[2]];
+      const csv = parseCSVLine(line, ',');
+      return csv.length > 1 ? csv : [line];
+    });
+  }
+
+  function parsePastedList(text) {
+    return matrixToRawRows(pastedTextToMatrix(text));
   }
 
   function buildImportPreview(rawRows) {
@@ -1233,10 +1347,13 @@
       let rawRows = [];
       if (ext === 'csv') {
         const text = await file.text();
-        rawRows = parseCSVText(text);
+        const clean = String(text || '').replace(/^\uFEFF/, '');
+        const lines = clean.split(/\r?\n/).filter((l) => l.trim());
+        const delimiter = lines[0] && lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
+        rawRows = matrixToRawRows(lines.map((l) => parseCSVLine(l, delimiter)));
       } else if (ext === 'xlsx' || ext === 'xls') {
         const buffer = await file.arrayBuffer();
-        rawRows = parseExcelArrayBuffer(buffer);
+        rawRows = matrixToRawRows(parseExcelMatrix(buffer));
       } else {
         alert(window.ArpaI18n.t('alert.catalogo.formato_no_soportado'));
         return;
@@ -1253,6 +1370,22 @@
     }
   }
 
+  /** Productos sin referencia: se les da una (PLO-001, PLO-002…) que no choque con las existentes. */
+  function assignAutoCodes(imported, existing, oficioId) {
+    const prefix = (String(oficioId || 'cat').replace(/[^a-z]/gi, '').slice(0, 3) || 'ITM').toUpperCase();
+    const used = new Set((existing || []).map((p) => String(p.cod || '').toLowerCase()));
+    imported.forEach((p) => { if (p.cod) used.add(String(p.cod).toLowerCase()); });
+    let n = 0;
+    imported.forEach((p) => {
+      if (p.cod) return;
+      let code;
+      do { n += 1; code = prefix + '-' + String(n).padStart(3, '0'); } while (used.has(code.toLowerCase()));
+      used.add(code.toLowerCase());
+      p.cod = code;
+      p.codAuto = true;
+    });
+  }
+
   function applyImport(mode) {
     const validRows = importPreviewRows.filter((r) => r.valid);
     if (!validRows.length) return;
@@ -1260,6 +1393,7 @@
     const oid = normalizeOficioId(currentOficioId);
     const categories = getCategories(oid).slice();
     const imported = rowsToProducts(validRows, categories, oid);
+    assignAutoCodes(imported, mode === 'replace' ? [] : getProducts(oid), oid);
     saveCategories(categories, oid);
 
     let products;
@@ -1273,12 +1407,14 @@
       const existing = getProducts(oid);
       const codes = new Set(existing.map((p) => p.cod.toLowerCase()));
       products = existing.slice();
+      const names = new Set(existing.map((p) => String(p.nom || '').trim().toLowerCase()));
       imported.forEach((p) => {
-        if (codes.has(p.cod.toLowerCase())) {
+        if (codes.has(p.cod.toLowerCase()) || (p.codAuto && names.has(String(p.nom || '').trim().toLowerCase()))) {
           skipped++;
         } else {
           products.push(p);
           codes.add(p.cod.toLowerCase());
+          names.add(String(p.nom || '').trim().toLowerCase());
         }
       });
     }
@@ -1292,6 +1428,65 @@
       : window.ArpaI18n.t('alert.catalogo.agregados', { count: imported.length - skipped });
     if (skipped) msg += ' ' + window.ArpaI18n.t('alert.catalogo.omitidos', { count: skipped });
     alert(msg);
+  }
+
+  function isEn() {
+    return global.ArpaI18n?.getLang?.() === 'en';
+  }
+
+  function ensurePasteModal() {
+    let modal = document.getElementById('catalogo-paste-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.className = 'settings-overlay';
+    modal.id = 'catalogo-paste-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+      <div class="settings-modal catalogo-import-modal">
+        <div class="settings-modal-header">
+          <h2 id="catalogo-paste-title"></h2>
+          <button type="button" class="settings-modal-close" id="catalogo-paste-close" aria-label="×">&times;</button>
+        </div>
+        <div class="settings-modal-body">
+          <p id="catalogo-paste-hint" class="catalogo-import-summary"></p>
+          <textarea id="catalogo-paste-text" rows="9" style="width:100%;box-sizing:border-box;font-size:15px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;"></textarea>
+        </div>
+        <div class="settings-modal-footer catalogo-import-actions">
+          <button type="button" id="btn-catalogo-paste-cancel"></button>
+          <button type="button" id="btn-catalogo-paste-ok" class="btn-import-add"></button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    const close = () => modal.classList.remove('open');
+    modal.querySelector('#catalogo-paste-close').addEventListener('click', close);
+    modal.querySelector('#btn-catalogo-paste-cancel').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    modal.querySelector('#btn-catalogo-paste-ok').addEventListener('click', () => {
+      const preview = buildImportPreview(parsePastedList(modal.querySelector('#catalogo-paste-text').value));
+      if (!preview.length) {
+        alert(isEn() ? 'No products found. Write one per line: name and price.' : 'No se encontraron productos. Escriba uno por línea: nombre y precio.');
+        return;
+      }
+      close();
+      renderImportPreview(preview);
+    });
+    return modal;
+  }
+
+  function openPasteModal(oficioId) {
+    if (oficioId) currentOficioId = oficioId;
+    const modal = ensurePasteModal();
+    const en = isEn();
+    modal.querySelector('#catalogo-paste-title').textContent = en ? 'Paste your list' : 'Pegue su lista';
+    modal.querySelector('#catalogo-paste-hint').textContent = en
+      ? 'One product per line, with its price. You can also copy rows straight from Excel. Example: Faucet 1/2" - 35000'
+      : 'Un producto por línea, con su precio. También puede copiar filas directamente desde Excel. Ejemplo: Llave de paso 1/2" - 35000';
+    modal.querySelector('#catalogo-paste-text').value = '';
+    modal.querySelector('#btn-catalogo-paste-cancel').textContent = en ? 'Cancel' : 'Cancelar';
+    modal.querySelector('#btn-catalogo-paste-ok').textContent = en ? 'See preview' : 'Ver vista previa';
+    modal.classList.add('open');
+    modal.querySelector('#catalogo-paste-text').focus();
   }
 
   function triggerImportPicker() {
@@ -1354,6 +1549,17 @@
       currentOficioId = 'automatismos';
       triggerImportPicker();
     });
+    const btnImp = document.getElementById('btn-catalogo-import');
+    if (btnImp && !document.getElementById('btn-catalogo-pegar')) {
+      const btnPegar = document.createElement('button');
+      btnPegar.type = 'button';
+      btnPegar.id = 'btn-catalogo-pegar';
+      btnPegar.className = 'btn-catalogo-import';
+      btnPegar.setAttribute('data-i18n', 'cat.btn.pegar_lista');
+      btnPegar.textContent = '📋 Pegar lista';
+      btnPegar.addEventListener('click', () => openPasteModal('automatismos'));
+      btnImp.insertAdjacentElement('afterend', btnPegar);
+    }
     document.getElementById('catalogo-import-file')?.addEventListener('change', (e) => {
       handleImportFile(e.target.files?.[0]);
     });
@@ -1398,6 +1604,7 @@
     setFabVisible,
     resyncPrecargadoPrices,
     renderConvertedPriceNotice,
-    initMiCatalogo
+    initMiCatalogo,
+    _import: { parsePvp, parsePastedList, matrixToRawRows, buildImportPreview, assignAutoCodes }
   };
 })(window);

@@ -340,7 +340,8 @@
   }
 
   function getTaxIdLabel(countryCode) {
-    return getCountryCodeFrom(countryCode) === 'MX' ? 'RFC' : 'NIT';
+    const c = getCountryCodeFrom(countryCode);
+    return c === 'MX' ? 'RFC' : c === 'PE' ? 'RUC' : 'NIT';
   }
 
   function getCountryCodeFrom(countryCode) {

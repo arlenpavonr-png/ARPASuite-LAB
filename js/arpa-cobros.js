@@ -177,15 +177,46 @@
     return getLines(storeId).reduce((s, l) => s + l.pvp * l.cant, 0);
   }
 
+  function presetForActiveOficio(list) {
+    try {
+      if (Object.keys(list || {}).some((k) => list[k] && list[k].userEdited)) return null;
+      const oficioId = global.ArpaMiCatalogo?.getActiveOficioId?.() || null;
+      const preset = oficioId ? global.ArpaOficios?.getCobrosPreset?.(oficioId) : null;
+      if (!preset || !preset.length) return null;
+      const en = global.ArpaI18n?.getLang?.() === 'en';
+      return { oficioId, lines: preset.map((p) => ({ label: en ? p.en : p.es, cop: p.cop })) };
+    } catch (e) {
+      return null;
+    }
+  }
+
   function seedFromPriceList(storeId) {
     const store = getStore(storeId);
-    if (store.seeded && store.lines.length) {
-      refreshPrecargadoValues(storeId);
-      return;
-    }
     const list = global.ArpaPricing?.getPriceList?.();
     const defaults = global.ArpaPricing?.DEFAULT_PRICE_LIST;
+    // Cobros según el oficio: si la persona no cambió su lista de precios, parte de los cobros de su oficio.
+    const preset = presetForActiveOficio(list);
+    const wanted = preset ? preset.oficioId : '';
+    if (store.seeded && store.lines.length) {
+      // Si el oficio cambió (p. ej. al terminar la bienvenida) y nadie tocó los cobros, se cambian solos.
+      const intactos = store.lines.every((l) => !l.userEdited && l.seedDesc === l.desc);
+      if (!intactos || (store.seedOficio || '') === wanted) {
+        refreshPrecargadoValues(storeId);
+        return;
+      }
+    }
     if (!list || !defaults) return;
+    if (preset) {
+      store.lines = preset.lines.map((p) => {
+        const line = createLine(p.label, 0, { valueCop: p.cop });
+        line.seedDesc = line.desc;
+        return line;
+      });
+      store.seeded = true;
+      store.seedOficio = wanted;
+      renderEditor(storeId);
+      return;
+    }
     store.lines = Object.keys(defaults).map((key) => {
       const item = list[key] || {};
       return createLine(item.label || global.ArpaI18n?.t?.(defaults[key].labelKey) || global.ArpaPricing?.getDefaultLabel?.(key) || key, item.value, {
@@ -194,7 +225,9 @@
         userEdited: !!item.userEdited
       });
     });
+    store.lines.forEach((l) => { l.seedDesc = l.desc; });
     store.seeded = true;
+    store.seedOficio = '';
     renderEditor(storeId);
   }
 
