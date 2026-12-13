@@ -242,7 +242,7 @@ function decidirHandoff_(texto, ctx) {
     }],
     // Devoluciones (ARPA Suite, Arlen 6-dic-2026): no se hacen; solo se aplica si el negocio la pide en reglasHandoff.
     ['devolucion', function () {
-      return /(devoluci|devolver|devuelv|reembols|reintegr|dinero de vuelta|me regresan|me regresen|garantia de (satisfaccion|dinero))/.test(t);
+      return /(devoluci|devolver|devuelv|reembols|reintegr|dinero de vuelta|me regresan|me regresen|garantia de (satisfaccion|dinero)|arrepent|arrepiento|arrepenti|cancelar|cancelo|cancelacion|anular|anulo|anulacion|mi plata|la plata)/.test(t);
     }],
     // Puertas a medida o fabricación: eso lo cotiza Arlen (4-dic-2026).
     ['a_medida', function () {
