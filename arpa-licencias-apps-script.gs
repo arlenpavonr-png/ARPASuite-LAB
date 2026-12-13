@@ -3439,7 +3439,7 @@ function testRevisarTrialsDia6() {
  *     La revisa checkAndRegisterDevice_ contra DEVICE_LIMITS_ (Técnico/Pro 2, PYME 4, White Label 8).
  *     Un plan con nombre desconocido en la columna PLAN recibe el límite más bajo (DEVICE_LIMIT_DESCONOCIDO_ = 2)
  *     y queda anotado en la pestaña "Debug" (device_check_plan_desconocido). Nunca queda sin límite.
- *  2) Pestaña de licencias (CONFIG.SHEET_NAME, "Hoja 1" / "Llaves"), columna DEVICE_ID: el celular que activó
+ *  2) Pestaña de licencias (CONFIG.SHEET_NAME, "Hoja 1"), columna DEVICE_ID: el celular que activó
  *     una prueba gratis (provisionTrial_). Es otro mecanismo y no cuenta para el cupo de los planes pagos.
  * Para liberar un cupo NO se borra a mano: use liberarCupoAparato() (más abajo), que limpia ambos sitios,
  * pide confirmación y deja un registro en la pestaña "RegistroCupos".
@@ -3623,7 +3623,8 @@ function getRegistroCuposSheet_() {
 }
 
 /**
- * Libera el cupo de UN celular: borra su fila en "Dispositivos" y vacía su DEVICE_ID en la hoja de licencias.
+ * Libera el cupo de UN celular: borra su fila en "Dispositivos", vacía su DEVICE_ID en la hoja de licencias
+ * y también borra su llave en la pestaña "Llaves".
  * NUNCA borra la fila de la licencia ni los datos del cliente.
  * Sin confirmar === 'LIBERAR' solo muestra qué haría (vista previa). Con confirmación borra y deja registro en "RegistroCupos".
  * @return {{ok:boolean, ejecutado?:boolean, mensaje:string}}
