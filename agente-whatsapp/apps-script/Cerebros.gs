@@ -344,6 +344,12 @@ var NEGOCIOS = {
         return 'Entiendo su inquietud. Por ser un pago único no manejamos devoluciones, y por eso puede probar la app 7 días gratis, sin tarjeta, antes de pagar. Le paso su caso a Arlen.';
       },
       // Gerente General, 13-dic-2026: no se confirma PayPal; el pago es por Gumroad (en Colombia se pasa a Arlen).
+      // Gerente General, 13-dic-2026: texto fijo, sin aviso a Arlen. Con plan conocido dice su plan; si no, los tres.
+      cambio_celular: function (pais, ctx) {
+        var p = ctx && ctx.plan;
+        var plan = p ? 'Su plan ' + p.nombre + ' permite ' + p.n + ' celulares.' : 'Técnico Independiente permite 2 celulares, PYME 4 y White Label 8.';
+        return 'Sí, puede volver a entrar con su mismo código en el celular nuevo. ' + plan + ' Se recuperan sus datos de empresa, catálogo y cotizaciones; las fotos no se recuperan. Si no le deja entrar, Arlen le ayuda.';
+      },
       paypal: 'El pago se hace por Gumroad. ¿Qué plan le interesa: Técnico, PYME o White Label?',
       // Gerente General, 6-dic-2026: sin link de pago en la app; la cuenta de cobro trae los datos del banco. No pasa a Arlen.
       excel: 'Con Excel arma todo a mano. ARPA Suite le hace la cotización y el formato con su logo en minutos desde el celular, con firma del cliente y fotos de antes y después, en PDF listo para WhatsApp, y le recuerda cuándo toca el próximo mantenimiento. Funciona sin internet. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com',
@@ -353,7 +359,7 @@ var NEGOCIOS = {
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.
-    sinAvisoFija: ['descuento', 'link_pago', 'excel', 'aparatos', 'precios', 'paypal'],
+    sinAvisoFija: ['descuento', 'link_pago', 'excel', 'aparatos', 'precios', 'paypal', 'cambio_celular'],
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
     respuestaJson: true,
@@ -365,7 +371,7 @@ var NEGOCIOS = {
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion', 'precios', 'paypal'],
+    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion', 'precios', 'paypal', 'cambio_celular'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',

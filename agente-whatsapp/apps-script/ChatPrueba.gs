@@ -70,7 +70,7 @@ function responderPrueba(token, historial, clave, telPrueba) {
   if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
   if (plan.handoff === 'paypal' && pais === 'Colombia') plan.handoff = '';
   var yaPagoCli = plan.handoff === 'devolucion' && clienteYaPago_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }));
-  var fija = respuestaFija_(negocio, plan.handoff, pais, { yaPago: yaPagoCli });
+  var fija = respuestaFija_(negocio, plan.handoff, pais, { yaPago: yaPagoCli, plan: planMencionado_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; })) });
   if (fija && (plan.handoff === 'persona' || plan.handoff === 'devolucion') && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) return { texto: fija, nota: (negocio.sinAvisoFija || []).indexOf(plan.handoff) !== -1 || yaPasado ? 'Respuesta fija. No avisa a Arlen.' : 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
   if (paisDicho) {

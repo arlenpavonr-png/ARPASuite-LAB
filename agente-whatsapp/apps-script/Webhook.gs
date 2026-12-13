@@ -202,7 +202,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   // PayPal en Colombia: no hay respuesta fija (lo coordina Arlen).
   if (plan.handoff === 'paypal' && paisNum === 'Colombia') plan.handoff = '';
   var yaPagoCli = plan.handoff === 'devolucion' && clienteYaPago_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']));
-  var fija = respuestaFija_(negocio, plan.handoff, paisNum, { yaPago: yaPagoCli });
+  var fija = respuestaFija_(negocio, plan.handoff, paisNum, { yaPago: yaPagoCli, plan: planMencionado_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || ''])) });
   // Pide una persona y Arlen ya tiene el caso: un solo aviso (la pausa del chat sí se aplica).
   if (fija && (plan.handoff === 'persona' || plan.handoff === 'devolucion') && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) {

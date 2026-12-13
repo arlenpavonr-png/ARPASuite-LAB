@@ -229,6 +229,10 @@ function decidirHandoff_(texto, ctx) {
       return /(mejor|diferen|ventaja|\bvs\b|versus|en vez de|en lugar de|por que|para que)[^?.]{0,40}\bexcel\b|\bexcel\b[^?.]{0,40}(mejor|diferen|ventaja|\bvs\b|versus)/.test(t);
     }],
     // "¿Cuántos celulares / aparatos?" (Arlen, 6-dic-2026: Técnico 2, PYME 4, White Label 8): respuesta fija sin pasar a Arlen.
+    // Cambio de celular (ARPA Suite, Gerente General, 13-dic-2026): texto fijo, sin aviso a Arlen.
+    ['cambio_celular', function () {
+      return /(cambi(ar|e|o|amos|ando)( de| el| mi| a otro| a un)? (celular|telefono|movil|equipo|aparato)|(celular|telefono|movil) nuevo|nuevo (celular|telefono|movil)|otro (celular|telefono|movil)|perdi (el|mi) (celular|telefono)|me (robaron|robaron el|hurtaron)[^?.]{0,12}(celular|telefono)|reinstal)/.test(t);
+    }],
     // Si pide MÁS de 8, lo ve Arlen.
     ['aparatos', function () {
       var cosa = '(celular(es)?|dispositivos?|aparatos?|telefonos?|moviles|tablets?|computador(es)?|\\bpcs?\\b|laptops?|portatil(es)?)';
@@ -266,7 +270,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
-    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos', 'precios', 'paypal'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
+    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos', 'precios', 'paypal', 'cambio_celular'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
@@ -585,7 +589,7 @@ function textoPreciosArpaSuite_(pais) {
     'Colombia': ['$340.000 COP', '$779.000 COP', '$1.365.000 COP']
   }[pais] || ['83 USD', '190 USD', '333 USD'];
   return ['Son pagos únicos, sin mensualidades:',
-    'Técnico (1 persona): ' + v[0],
+    'Técnico Independiente (1 persona): ' + v[0],
     'PYME (equipos): ' + v[1],
     'White Label (distribuidores): ' + v[2]].join('\n');
 }
@@ -613,6 +617,7 @@ var MOTIVOS_LEGIBLES = {
   moneda_extranjera: 'la respuesta traía dólares (no se envió)',
   valor_con_instalacion: 'la respuesta daba un valor con instalación (no se envió)',
   prohibida: 'la respuesta mencionaba IVA, crédito o financiación (no se envió)',
+  handoff_cambio_celular: 'preguntó por cambiar de celular (respuesta fija)',
   handoff_paypal: 'preguntó por PayPal (respuesta fija: el pago es por Gumroad)',
   handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
   handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
@@ -887,6 +892,16 @@ function unaVezGumroad_(texto) {
     return true;
   });
   return res.join(' ').trim() || String(texto || '');
+}
+
+/** Plan que el cliente nombró en la conversación: { nombre, n } o null si no se sabe (o nombró varios). */
+function planMencionado_(textos) {
+  var t = normalizar_((textos || []).join(' \n '));
+  var hallados = [];
+  if (/\btecnico( independiente)?\b|\bplan pro\b/.test(t)) hallados.push({ nombre: 'Técnico Independiente', n: 2 });
+  if (/\bpyme\b/.test(t)) hallados.push({ nombre: 'PYME', n: 4 });
+  if (/white ?label|\bwl\b/.test(t)) hallados.push({ nombre: 'White Label', n: 8 });
+  return hallados.length === 1 ? hallados[0] : null;
 }
 
 /** ¿El cliente dice que ya pagó o ya compró? (para devoluciones). */
