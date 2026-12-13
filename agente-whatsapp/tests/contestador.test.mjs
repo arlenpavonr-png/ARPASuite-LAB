@@ -788,7 +788,7 @@ test('ARPA Suite (producción): internet, sin link de pago, sin mensajes solos a
   assert.match(c, /NO tiene link de pago/);
   assert.match(c, /NO le escribe sola al cliente/);
   assert.match(c, /le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque/);
-  assert.match(c, /hasta 2 aparatos suyos \(por ejemplo celular y PC, o celular y tablet\)/);
+  assert.match(c, /hasta 2 celulares o aparatos suyos \(por ejemplo celular y PC, o celular y tablet\)/);
   assert.match(c, /REGLA DE ORO SOBRE LA APP/);
   assert.doesNotMatch(c, /NO tiene avisos ni recordatorios|NUNCA diga que la app "le avisa/);
   const AS = gs.NEGOCIOS.arpasuite;
@@ -1191,7 +1191,7 @@ test('v39: cerebro ARPA Suite — pasar a Arlen una vez, oficio una vez, máx. 4
 test('v39: precios y pago en el cerebro — COP, MXN, aparatos 2/4/8 y enlaces de Gumroad reales', () => {
   const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
   for (const t of ['$340.000 COP', '$779.000 COP', '$1.365.000 COP', '$1,535 MXN', '$3,515 MXN', '$6,160 MXN']) assert.ok(c.includes(t), t);
-  assert.ok(/hasta 2 aparatos/.test(c) && /permite hasta 4/.test(c) && /hasta 8/.test(c));
+  assert.ok(/hasta 2 celulares o aparatos/.test(c) && /permite hasta 4/.test(c) && /hasta 8/.test(c));
   assert.ok(c.includes('https://arpatech.gumroad.com/l/'), 'enlaces de Gumroad');
   assert.ok(/EN COLOMBIA \(Nequi o transferencia\): usted NO da enlaces de pago/.test(c));
 });
@@ -1365,4 +1365,32 @@ test('v40: tras un mensaje molesto, ningún mensaje siguiente de ese chat ofrece
   const NEG = gs.NEGOCIOS.arpasuite;
   const r = gs.revisarRespuesta_(NEG, J('Con gusto le ayudo. Puede probar la app 7 días gratis. ¿Qué licencia tiene?'), { molesto: true }, 'hoy');
   assert.ok(!/prueb|gratis/i.test(r.enviar) && /¿Qué licencia/.test(r.enviar), r.enviar);
+});
+
+test('v41: quitarFrases_ quita la frase COMPLETA aunque lleve enlaces o dominios', () => {
+  const t = 'Lamento lo ocurrido. Puede probar la app 7 días gratis en https://arpatechnologyglobal.com o en arpatechnologyglobal.com, sin tarjeta. ¿Qué pasó exactamente?';
+  const r = gs.quitarFrases_(t, /prueb[ae]|probar|gratis|7 d[ií]as/);
+  assert.equal(r, 'Lamento lo ocurrido. ¿Qué pasó exactamente?');
+  const t2 = 'Mire las fotos del antes y del después. Pruébela gratis en arpatechnologyglobal.com, y dígame a qué se dedica usted?';
+  const r2 = gs.quitarFrases_(t2, /prueb[ae]|probar|gratis|7 d[ií]as/);
+  assert.ok(!/\.com|Pru[eé]bela/.test(r2), r2);
+  assert.equal(gs.quitarFrases_('Todo bien en https://a.com/x.', /gratis/), 'Todo bien en https://a.com/x.');
+});
+
+test('v41: molesto — la prueba con enlace se quita completa y el resto queda sano', () => {
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const r = gs.revisarRespuesta_(NEG, J('Lamento la demora. Mientras tanto, pruébela 7 días gratis en https://arpatechnologyglobal.com y dígame qué pasó. ¿Qué licencia tiene?'), { molesto: true }, 'hoy');
+  assert.ok(!/prueb|gratis|\.com/i.test(r.enviar), r.enviar);
+  assert.ok(/Lamento la demora/.test(r.enviar) && /¿Qué licencia tiene\?/.test(r.enviar), r.enviar);
+});
+
+test('v41: "Fuera de Colombia, el pago" se corrige y el cerebro dice "celulares" y "Para México"', () => {
+  const NEG = gs.NEGOCIOS.arpasuite;
+  const r = gs.revisarRespuesta_(NEG, J('Fuera de Colombia, el pago se hace solo por Gumroad.'), {}, 'hoy');
+  assert.equal(r.enviar, 'El pago se hace solo por Gumroad.');
+  const c = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
+  assert.ok(/Para México, el pago es por Gumroad/.test(c));
+  assert.ok(/hasta 4 celulares/.test(c) && /hasta 8 celulares/.test(c));
+  assert.ok(/máximo UNA vez por conversación/.test(c) && /¿Quiere probarlo gratis\?/.test(c));
+  assert.ok(/NO invente reglas de cambio de aparato/.test(c));
 });
