@@ -190,6 +190,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   // Aviso a Arlen y "Le paso su caso": UNA sola vez por conversación (Gerente General, 13-dic-2026). Pedir una persona sí avisa siempre.
   var yaPasado = yaSePasoAArlen_(vigente);
   if (yaPasado) plan.yaPasado = true;
+  if (yaPreguntoCotizacion_(vigente)) plan.yaPreguntoCotiza = true;
   // Cliente molesto en esta conversación: nunca se le ofrece la prueba gratis (ni en mensajes siguientes).
   if (plan.handoff === 'molesto' || vigente.some(function (f) { return /handoff_molesto/.test(String(f.nota || '')); })) plan.molesto = true;
   var paisNum = paisParaNegocio_(negocio, ev);

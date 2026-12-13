@@ -862,6 +862,28 @@ function quitarFrases_(texto, patron) {
   return sin.replace(/\u0001(\d+)\u0002/g, function (m, i) { return guardados[Number(i)]; });
 }
 
+var PATRON_PREGUNTA_COTIZA = /c[oó]mo cotiza|c[oó]mo (hace|arma|elabora|prepara|saca)[^.!?\n]*cotiz/i;
+
+/** ¿Ya se hizo antes la pregunta "¿Cómo hace hoy sus cotizaciones?" en esta conversación? (respuestas del robot o borradores) */
+function yaPreguntoCotizacion_(historial) {
+  return (historial || []).some(function (f) {
+    return (f.rol === 'asistente' || f.tipo === 'borrador') && PATRON_PREGUNTA_COTIZA.test(String(f.texto || ''));
+  });
+}
+
+/** Si "Gumroad" sale en más de una frase, deja solo la primera (los enlaces gumroad.com no cuentan). */
+function unaVezGumroad_(texto) {
+  var frases = String(texto || '').split(/(?<=[.!?])[ \t]+(?=[A-ZÁÉÍÓÚ¿¡])/);
+  var visto = false;
+  var res = frases.filter(function (f) {
+    if (!/Gumroad/.test(f.replace(/https?:\/\/\S+/g, ''))) return true;
+    if (visto) return false;
+    visto = true;
+    return true;
+  });
+  return res.join(' ').trim() || String(texto || '');
+}
+
 /** Aviso a Arlen cuando el robot descarta un mensaje de más de 120 min (Gerente General, 13-dic-2026). */
 function textoAvisoMensajeViejo_(cliente, texto) {
   var t = String(texto || '').replace(/\s+/g, ' ').trim();
@@ -986,6 +1008,18 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     var sinOtra = quitarFrases_(limpio, /otra forma|otro medio|otras formas/);
     if (sinOtra) limpio = sinOtra;
   }
+  // Ya se le pasó el caso: no se vuelve a pedir el correo ni el plan (Gerente General, 13-dic-2026).
+  if (plan && plan.yaPasado && negocio.usaPais) {
+    var sinDatos = quitarFrases_(limpio, /correo|e-?mail|qu[eé] plan compr/);
+    if (sinDatos) limpio = sinDatos;
+  }
+  // "¿Cómo hace hoy sus cotizaciones?" una sola vez por conversación.
+  if (plan && plan.yaPreguntoCotiza && negocio.usaPais) {
+    var sinCotiza = quitarFrases_(limpio, PATRON_PREGUNTA_COTIZA);
+    if (sinCotiza) limpio = sinCotiza;
+  }
+  // "Gumroad" una sola vez por respuesta.
+  if (negocio.usaPais) limpio = unaVezGumroad_(limpio);
   if (negocio.usaPais) limpio = limpio.replace(/Fuera de (Colombia|México|Mexico),?\s*el pago/g, 'El pago');
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
