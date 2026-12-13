@@ -1273,3 +1273,8 @@ test('v39: cerebro — tres planes completos, solo Gumroad y respuestas cortas s
   assert.ok(/SOLO por el enlace de Gumroad: no ofrezca ni mencione PayPal, dLocal/.test(c));
   assert.ok(/nunca deje una frase a la mitad/.test(c));
 });
+
+test('v39: chat de prueba — deduce "ya se pasó a Arlen" del texto de las respuestas', () => {
+  assert.equal(gs.yaSePasoEnTextos_([{ rol: 'asistente', texto: 'Con gusto. Le paso su caso a Arlen, que le responde pronto.' }]), true);
+  assert.equal(gs.yaSePasoEnTextos_([{ rol: 'cliente', texto: 'paso su caso a Arlen' }, { rol: 'asistente', texto: 'Hola' }]), false);
+});

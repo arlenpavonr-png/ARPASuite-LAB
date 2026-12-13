@@ -798,6 +798,13 @@ function yaSePasoAArlen_(historial) {
   return (historial || []).some(function (f) { return String(f.nota || '').indexOf(MARCA_PASADO_A_ARLEN) !== -1; });
 }
 
+/** Igual que yaSePasoAArlen_, pero para el chat de prueba (sin hoja): lo deduce del texto de las respuestas del asistente. */
+function yaSePasoEnTextos_(historial) {
+  return (historial || []).some(function (f) {
+    return f.rol === 'asistente' && /paso (su|el) caso a Arlen|Arlen ya tiene su caso/i.test(String(f.texto || ''));
+  });
+}
+
 /** Aviso a Arlen cuando el robot descarta un mensaje de más de 120 min (Gerente General, 13-dic-2026). */
 function textoAvisoMensajeViejo_(cliente, texto) {
   var t = String(texto || '').replace(/\s+/g, ' ').trim();
