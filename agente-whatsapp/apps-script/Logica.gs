@@ -216,6 +216,10 @@ function decidirHandoff_(texto, ctx) {
     ['descuento', function () {
       return /(descuento|rebaj|ultimo precio|ultimo valor|mejor precio|bajarle|me lo (deja|dejan|dejas) en)/.test(t) && !/visita/.test(t);
     }],
+    // "¿PayPal?" (ARPA Suite, Gerente General, 13-dic-2026): respuesta fija corta; en Colombia no aplica (lo coordina Arlen).
+    ['paypal', function () {
+      return /pay ?pal/.test(t);
+    }],
     // ¿La app tiene link de pago? (ARPA Suite, Gerente General 6-dic-2026): respuesta fija, sin pasar a Arlen.
     ['link_pago', function () {
       return /(tiene|tienen|trae|traen|incluye|viene|hay|existe|permite|puedo|se puede|puede|manejan)[^?.]{0,30}(link|enlace|boton|liga) de pago|(link|enlace|boton|liga) de pago[^?.]{0,25}(en|dentro de) (la )?(app|aplicacion|cotizacion|cuenta de cobro)/.test(t);
@@ -262,7 +266,7 @@ function decidirHandoff_(texto, ctx) {
   var permitidas = ctx.reglas || null;
   for (var i = 0; i < reglas.length; i += 1) {
     if (permitidas && permitidas.indexOf(reglas[i][0]) === -1) continue;
-    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos', 'precios'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
+    if (!permitidas && ['devolucion', 'link_pago', 'excel', 'aparatos', 'precios', 'paypal'].indexOf(reglas[i][0]) !== -1) continue; // solo ARPA Suite
     if (reglas[i][1]()) return { pasar: true, motivo: reglas[i][2] || reglas[i][0] };
   }
   return { pasar: false, motivo: '' };
@@ -564,9 +568,9 @@ function tipoPuertaEn_(texto) {
 }
 
 /** Respuesta fija, sin Claude, para ciertos casos (persona, IVA o crédito). '' si no aplica. */
-function respuestaFija_(negocio, handoff, pais) {
+function respuestaFija_(negocio, handoff, pais, ctx) {
   var f = handoff && (negocio.respuestasFijas || {})[handoff];
-  if (typeof f === 'function') return f(pais) || '';
+  if (typeof f === 'function') return f(pais, ctx || {}) || '';
   return f || '';
 }
 
@@ -609,6 +613,7 @@ var MOTIVOS_LEGIBLES = {
   moneda_extranjera: 'la respuesta traía dólares (no se envió)',
   valor_con_instalacion: 'la respuesta daba un valor con instalación (no se envió)',
   prohibida: 'la respuesta mencionaba IVA, crédito o financiación (no se envió)',
+  handoff_paypal: 'preguntó por PayPal (respuesta fija: el pago es por Gumroad)',
   handoff_link_pago: 'preguntó si la app tiene link de pago (respuesta fija)',
   handoff_excel: 'preguntó por qué es mejor que Excel (respuesta fija)',
   handoff_aparatos: 'preguntó cuántos aparatos puede usar (respuesta fija)',
@@ -884,6 +889,13 @@ function unaVezGumroad_(texto) {
   return res.join(' ').trim() || String(texto || '');
 }
 
+/** ¿El cliente dice que ya pagó o ya compró? (para devoluciones). */
+function clienteYaPago_(textos) {
+  return (textos || []).some(function (x) {
+    return /(ya (pague|compre|pago|adquiri)|pague (por|el|la|mi)|compre (el|la|mi|ya)|mi (compra|pago|licencia)|me cobraron|ya tengo (el|la|mi) (plan|licencia))/.test(normalizar_(String(x || '')));
+  });
+}
+
 /** Aviso a Arlen cuando el robot descarta un mensaje de más de 120 min (Gerente General, 13-dic-2026). */
 function textoAvisoMensajeViejo_(cliente, texto) {
   var t = String(texto || '').replace(/\s+/g, ' ').trim();
@@ -992,7 +1004,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     nota = sep.nota;
   }
   var marca = String(textoClaude || '').indexOf(MARCA_HANDOFF) !== -1;
-  var limpio = limpiarRespuesta_(textoClaude);
+  var limpio = limpiarRespuesta_(textoClaude).replace(/\n[ \t]*(\n[ \t]*)+/g, '\n');
   // Si ya se le pasó el caso a Arlen, se quita la frase "le paso su caso a Arlen..." por si Claude la repite (una sola vez por conversación).
   if (plan && (plan.yaPasado || plan.sinHandoff)) {
     var sinFrase = quitarFrases_(limpio, /(?<![A-Za-zÁ-ú])(paso|pase|pasé|pasare|pasaré|pasamos|traslado|trasladé|comparto|derivo|escalo|reenvio|reenvío)(?![A-Za-zÁ-ú])[^.!?\n]*\bArlen/);

@@ -206,7 +206,7 @@ function cerebroArpaSuite_() {
   '- Catálogo propio de productos con precios internos (solo los ve el técnico; viene con productos de ejemplo que se pueden borrar) que alimenta la cotización.',
   '- Historial automático de los servicios: se busca por cliente o fecha.',
   '- Próximo mantenimiento: al guardar un formato de instalación o mantenimiento, la app le recuerda al técnico cuándo toca el próximo mantenimiento (a los 6 meses) y le deja agendarlo en su Google Calendar. En el Historial ve los mantenimientos vencidos y los de los próximos 30 días, con un botón para escribirle al cliente por WhatsApp en un toque. Dígalo así: "le recuerda cuándo toca el próximo mantenimiento y le deja escribirle al cliente en un toque". La app no envía nada sola: el técnico es quien toca el botón.',
-  '- Respaldo en la nube: con la licencia de pago, el catálogo, el historial y los demás datos se respaldan solos en la nube; si el técnico cambia de celular, activa su código y los recupera. Si preguntan si la prueba gratis también lo tiene, no lo afirme: diga en UNA frase natural que Arlen se lo confirma (sin repetirlo ni pasar el caso otra vez). Sobre CAMBIAR de celular, responda con este texto (máximo 4 líneas): "Sí, puede volver a entrar con su mismo código en el celular nuevo. Su plan permite N celulares. Se recuperan sus datos de empresa, catálogo y cotizaciones; las fotos no se recuperan. Si no le deja entrar, Arlen le ayuda." Cambie N por el número del plan del cliente SOLO si ya se sabe cuál es (Técnico 2, PYME 4, White Label 8); si no se sabe, diga "Su plan permite varios celulares según el plan" sin dar número. NO invente otras reglas de cambio de aparato ni diga que Arlen se lo confirma. No dé más detalles técnicos del respaldo (frecuencia, dónde se guarda): si preguntan, pase el caso a Arlen.',
+  '- Respaldo en la nube: con la licencia de pago, el catálogo, el historial y los demás datos se respaldan solos en la nube; si el técnico cambia de celular, activa su código y los recupera. Si preguntan si la prueba gratis también lo tiene, no lo afirme: diga en UNA frase natural que Arlen se lo confirma (sin repetirlo ni pasar el caso otra vez). Sobre CAMBIAR de celular, responda con este texto (máximo 4 líneas): "Sí, puede volver a entrar con su mismo código en el celular nuevo. Su plan permite N celulares. Se recuperan sus datos de empresa, catálogo y cotizaciones; las fotos no se recuperan. Si no le deja entrar, Arlen le ayuda." Cambie "Su plan permite N celulares." por el número del plan del cliente SOLO si ya se sabe cuál es (Técnico 2, PYME 4, White Label 8); si no se sabe, reemplace esa frase por: "Técnico 2 celulares, PYME 4 y White Label 8." NO invente otras reglas de cambio de aparato ni diga que Arlen se lo confirma. No dé más detalles técnicos del respaldo (frecuencia, dónde se guarda): si preguntan, pase el caso a Arlen.',
   '- Se instala en el celular como app desde el navegador.',
   '',
   'QUÉ NO HACE (dígalo claro si preguntan)',
@@ -239,7 +239,7 @@ function cerebroArpaSuite_() {
   '- EN COLOMBIA, preguntar el precio NO pasa a Arlen: dé los tres precios y siga ayudando. Se pasa a Arlen SOLO cuando diga que quiere comprar o pagar, y UNA sola vez.',
   '- Esos son los ÚNICOS valores que puede escribir. No convierta a otra moneda ni dé equivalentes aproximados. Si pregunta cuánto es en otra moneda, dígale que Arlen se lo confirma.',
   '- Argumento: se paga con uno o dos trabajos.',
-  '- NO hay descuentos, promociones ni devoluciones (Arlen, 6-dic-2026): para eso son los 7 días gratis, sin tarjeta. Si piden descuento o rebaja: "No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar." Si piden devolución: "No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar." Ninguna de las dos se pasa a Arlen.',
+  '- NO hay descuentos, promociones ni devoluciones (Arlen, 6-dic-2026): para eso son los 7 días gratis, sin tarjeta. Si piden descuento o rebaja: "Entiendo. El precio de ARPA Suite es fijo y es un pago único, sin mensualidades. Por eso le recomiendo aprovechar los 7 días gratis: así la prueba en su trabajo real antes de pagar nada." (no se pasa a Arlen). Si piden devolución y aún no han pagado: "Entiendo su inquietud. Por ser un pago único no manejamos devoluciones, y por eso puede probar la app 7 días gratis, sin tarjeta, antes de pagar. Le paso su caso a Arlen." (un solo pase). Si ya pagó: sin mencionar la prueba gratis, disculpa breve, pregunte qué pasó y un único pase a Arlen. Estas respuestas las escribe el código.',
   '- Si mencionan el precio de Fundador, un cupón o un precio distinto al de esta lista: no lo confirme ni lo niegue y pase el caso a Arlen.',
   '',
   'SI DICE QUE ES CARO',
@@ -335,8 +335,15 @@ var NEGOCIOS = {
       // Gerente General, 13-dic-2026: los precios los escribe el código (plantilla fija por país), no el modelo.
       precios: function (pais) { return textoPreciosArpaSuite_(pais); },
       // Arlen, 6-dic-2026: ARPA Suite no tiene descuentos ni devoluciones; para eso son los 7 días gratis. No pasan a Arlen.
-      descuento: 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.',
-      devolucion: 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.',
+      // Arlen, 13-dic-2026: texto más suave; la política no cambia.
+      descuento: 'Entiendo. El precio de ARPA Suite es fijo y es un pago único, sin mensualidades. Por eso le recomiendo aprovechar los 7 días gratis: así la prueba en su trabajo real antes de pagar nada.',
+      // Devoluciones: antes de pagar, política + prueba gratis + pase a Arlen; ya pagó: disculpa, pregunta y pase (sin prueba gratis).
+      devolucion: function (pais, ctx) {
+        if (ctx && ctx.yaPago) return 'Lamento el inconveniente. ¿Me cuenta qué pasó con su compra? Le paso su caso a Arlen para que le ayude.';
+        return 'Entiendo su inquietud. Por ser un pago único no manejamos devoluciones, y por eso puede probar la app 7 días gratis, sin tarjeta, antes de pagar. Le paso su caso a Arlen.';
+      },
+      // Gerente General, 13-dic-2026: no se confirma PayPal; el pago es por Gumroad (en Colombia se pasa a Arlen).
+      paypal: 'El pago se hace por Gumroad. ¿Qué plan le interesa: Técnico, PYME o White Label?',
       // Gerente General, 6-dic-2026: sin link de pago en la app; la cuenta de cobro trae los datos del banco. No pasa a Arlen.
       excel: 'Con Excel arma todo a mano. ARPA Suite le hace la cotización y el formato con su logo en minutos desde el celular, con firma del cliente y fotos de antes y después, en PDF listo para WhatsApp, y le recuerda cuándo toca el próximo mantenimiento. Funciona sin internet. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com',
       // Arlen, 6-dic-2026 (límites FINALES): Técnico 2, PYME 4, White Label 8.
@@ -345,7 +352,7 @@ var NEGOCIOS = {
       link_pago: 'Hoy la app no trae link de pago. En la cuenta de cobro salen sus datos bancarios (banco, Nequi, etc.) para que su cliente le pague.'
     },
     // Estas respuestas fijas no avisan a Arlen.
-    sinAvisoFija: ['descuento', 'devolucion', 'link_pago', 'excel', 'aparatos', 'precios'],
+    sinAvisoFija: ['descuento', 'link_pago', 'excel', 'aparatos', 'precios', 'paypal'],
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
     respuestaJson: true,
@@ -357,7 +364,7 @@ var NEGOCIOS = {
     revisaInstalacion: false,
     // Solo estas razones pasan el caso a Arlen sin esperar a Claude (las de visita, medidas
     // e instalación son de Automatismos).
-    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion', 'precios'],
+    reglasHandoff: ['excel', 'aparatos', 'link_pago', 'compra', 'persona', 'molesto', 'descuento', 'devolucion', 'precios', 'paypal'],
     trato: 'usted',
     mensajeHandoff: mensajeHandoffArpaSuite_,
     fraseHandoff: 'Le paso su caso a Arlen, que le responde ',

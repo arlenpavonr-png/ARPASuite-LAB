@@ -743,16 +743,20 @@ test('ARPA Suite: al preguntar cómo probarla, siempre "7 días gratis, sin tarj
 
 test('ARPA Suite: sin descuentos ni devoluciones; respuesta fija, sin pasar a Arlen', async () => {
   const AS = gs.NEGOCIOS.arpasuite;
-  const DESC = 'No manejamos descuentos, pero puede probarla 7 días gratis, sin tarjeta, en https://arpatechnologyglobal.com, para ver si le sirve antes de pagar.';
-  const DEV = 'No hacemos devoluciones; por eso tiene 7 días gratis para probarla antes de pagar.';
+  const DESC = 'Entiendo. El precio de ARPA Suite es fijo y es un pago único, sin mensualidades. Por eso le recomiendo aprovechar los 7 días gratis: así la prueba en su trabajo real antes de pagar nada.';
+  const DEV = 'Entiendo su inquietud. Por ser un pago único no manejamos devoluciones, y por eso puede probar la app 7 días gratis, sin tarjeta, antes de pagar. Le paso su caso a Arlen.';
   assert.equal(gs.respuestaFija_(AS, 'descuento'), DESC);
   assert.equal(gs.respuestaFija_(AS, 'devolucion'), DEV);
+  const DEVPAGO = gs.respuestaFija_(AS, 'devolucion', 'México', { yaPago: true });
+  assert.ok(/Lamento el inconveniente/.test(DEVPAGO) && !/gratis|7 días/.test(DEVPAGO) && /qué pasó/.test(DEVPAGO));
+  assert.equal(gs.clienteYaPago_(['ya pagué y quiero mi dinero']), true);
+  assert.equal(gs.clienteYaPago_(['¿hacen devoluciones?']), false);
   for (const t of ['¿Hacen devoluciones?', 'Si no me sirve, ¿me devuelven el dinero?', 'Quiero un reembolso', 'Quiero mi dinero de vuelta']) {
     assert.equal(gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'devolucion', t);
   }
   // Automatismos no cambia: la regla de devolución no se aplica sin lista de reglas.
   assert.notEqual(gs.decidirHandoff_('¿Hacen devoluciones?').motivo, 'devolucion');
-  assert.match(gs.cerebroArpaSuite_(), /No hacemos devoluciones; por eso tiene 7 días gratis/);
+  assert.match(gs.cerebroArpaSuite_(), /Por ser un pago único no manejamos devoluciones/);
   const A = '573003208557', P = '100000000000001';
   const sim = await import('../ensayo/simulador.mjs');
   const ent = sim.instalar(sim.crearEntorno({ silencioso: true }), { WHATSAPP_ARLEN: A, MODO_BORRADOR: 'SI', PHONE_ID_PRUEBA: P });
@@ -764,10 +768,8 @@ test('ARPA Suite: sin descuentos ni devoluciones; respuesta fija, sin pasar a Ar
   dice('¿Hacen devoluciones?');
   assert.equal(ent.estado.llamadasClaude.length, llamadas0, 'sin Claude: respuesta fija');
   const todo = JSON.stringify(ent.estado);
-  assert.ok(todo.includes('No manejamos descuentos'));
-  assert.ok(todo.includes('No hacemos devoluciones'));
-  const nuevos = ent.estado.correos.slice(correos0).map((c) => c.subject || '').join(' | ');
-  assert.ok(!/Pasar a Arlen/i.test(nuevos), 'no se avisa a Arlen: ' + nuevos);
+  assert.ok(todo.includes('El precio de ARPA Suite es fijo'));
+  assert.ok(todo.includes('Por ser un pago único no manejamos devoluciones'));
 });
 
 test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distinto al del número', () => {
@@ -1184,7 +1186,7 @@ test('v39: cerebro ARPA Suite — pasar a Arlen una vez, oficio una vez, máx. 4
   assert.ok(/pregúntelo como máximo UNA vez por conversación/.test(c));
   assert.ok(/Máximo 4 líneas por respuesta/.test(c) && /UNA sola pregunta corta/.test(c) && /Siempre de usted/.test(c));
   // El texto de descuentos y devoluciones queda como lo aprobó Arlen (sin regla nueva de tono).
-  assert.ok(/No manejamos descuentos, pero puede probarla 7 días gratis/.test(c));
+  assert.ok(/El precio de ARPA Suite es fijo y es un pago único/.test(c));
   assert.ok(!/dígalo con calidez en una frase y ofrezca lo que sí hay/.test(c));
 });
 
@@ -1419,4 +1421,17 @@ test('v43: cambiar de celular con texto fijo y "Suba su logo" siempre de usted',
   assert.ok(/ni diga que Arlen se lo confirma/.test(c));
   const r = gs.revisarRespuesta_(NEG, J('Bienvenido. Sube su logo y haga su primera cotización hoy mismo.'), {}, 'hoy');
   assert.ok(/Suba su logo/.test(r.enviar) && !/Sube su/.test(r.enviar), r.enviar);
+});
+
+test('v44: PayPal respuesta corta, devoluciones (ya pagó/no, un solo pase), sin líneas en blanco y cambiar de celular sin plan', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  assert.equal(gs.decidirHandoff_('¿puedo pagar con PayPal?', { reglas: AS.reglasHandoff, pais: 'México' }).motivo, 'paypal');
+  assert.equal(gs.respuestaFija_(AS, 'paypal', 'México'), 'El pago se hace por Gumroad. ¿Qué plan le interesa: Técnico, PYME o White Label?');
+  assert.ok(!/https?:/.test(gs.respuestaFija_(AS, 'paypal', 'México')));
+  assert.notEqual(gs.decidirHandoff_('¿PayPal?', {}).motivo, 'paypal'); // solo ARPA Suite
+  assert.ok(AS.sinAvisoFija.indexOf('paypal') !== -1 && AS.sinAvisoFija.indexOf('devolucion') === -1);
+  const r = gs.revisarRespuesta_(AS, J('Hola.\n\n\nBienvenido a ARPA Suite.\n\n¿A qué se dedica?'), {}, 'hoy');
+  assert.ok(!/\n\s*\n/.test(r.enviar), JSON.stringify(r.enviar));
+  const c = AS.cerebro();
+  assert.ok(/Técnico 2 celulares, PYME 4 y White Label 8\./.test(c));
 });
