@@ -6,6 +6,8 @@
   const ONBOARDING_KEY = 'arpa_onboarding';
   const RUBRO_KEY = 'arpa_rubro';
   const OFICIO_AUTOMATISMOS = 'automatismos';
+  const SEEDED_KEY = 'arpa_oficios_seeded';
+  const OTRO_NOMBRE_KEY = 'arpa_oficio_otro';
   let pendingFinish = null; // { oficioId, opts }
 
   function isOnboardingDone() {
@@ -131,11 +133,37 @@
   async function finishFromPrimerMinuto(result) {
     const oficioId = global.ArpaOficios?.normalizeOficioId?.(result.oficioId) || result.oficioId || OFICIO_AUTOMATISMOS;
     try {
+      if (result.pais) {
+        // El país elegido manda para la moneda y los números de todos los documentos.
+        localStorage.setItem('arpa_pais_elegido', result.pais);
+      }
+      if (result.oficioOtro) {
+        // "Mi oficio no está aquí": catálogo vacío (se marca como ya precargado para que no entre ninguno).
+        localStorage.setItem(OTRO_NOMBRE_KEY, result.oficioOtro);
+        const seeded = JSON.parse(localStorage.getItem(SEEDED_KEY) || '[]');
+        if (Array.isArray(seeded) && !seeded.includes(oficioId)) {
+          seeded.push(oficioId);
+          localStorage.setItem(SEEDED_KEY, JSON.stringify(seeded));
+        }
+      }
+    } catch (e) { /* ignore */ }
+    try {
       if (global.ArpaBrand?.SETTINGS_CONFIGURED_KEY) {
         localStorage.setItem(global.ArpaBrand.SETTINGS_CONFIGURED_KEY, 'true');
       }
       const logo = await achicarLogo(result.logo || '');
-      global.ArpaBrand?.saveSettings?.({ companyName: result.companyName, logoBase64: logo });
+      const extra = {};
+      if (result.pais) {
+        extra.country = result.pais;
+        const cur = global.ArpaPricing?.COUNTRY_PROFILES?.[result.pais]?.currency;
+        if (cur) extra.currency = cur;
+      }
+      global.ArpaBrand?.saveSettings?.(Object.assign({ companyName: result.companyName, logoBase64: logo }, extra));
+      if (result.pais) {
+        global.ArpaPricing?.renderPriceListSettings?.();
+        global.ArpaCatalogo?.invalidateListaCache?.();
+        global.ArpaCotizacion?.syncTaxLabels?.();
+      }
       global.ArpaBrand?.applyToUI?.();
     } catch (e) {
       console.warn('[arpa-onboarding] primer minuto', e);
@@ -239,7 +267,11 @@
       name_label: 'Nombre de tu empresa',
       name_ph: 'Ej: Portones Gómez',
       oficio_label: '¿Qué haces?',
-      more: 'Otro oficio',
+      more: 'Más oficios',
+      otro: 'Mi oficio no está aquí',
+      otro_label: '¿Cómo se llama tu oficio?',
+      otro_ph: 'Ej: Vidriería',
+      pais_label: '¿En qué país trabajas?',
       next: 'Seguir',
       step2_tag: 'Paso 2 de 2 · último',
       step2_title: 'Ponle tu sello',
@@ -266,7 +298,11 @@
       name_label: 'Business name',
       name_ph: "E.g. Gomez Gates",
       oficio_label: 'What do you do?',
-      more: 'Other trade',
+      more: 'More trades',
+      otro: 'My trade is not here',
+      otro_label: 'What is your trade called?',
+      otro_ph: 'E.g. Glazing',
+      pais_label: 'Which country do you work in?',
       next: 'Continue',
       step2_tag: 'Step 2 of 2 · last one',
       step2_title: 'Add your stamp',
@@ -288,7 +324,8 @@
     }
   };
 
-  // Ejemplos por oficio (solo para mostrar; no se guardan como cotización).
+  // Ejemplos por oficio (solo para mostrar; no se guardan como cotización). Precios base en pesos
+  // colombianos: se pasan a la moneda del país del usuario (México, Perú, Chile, EE. UU.).
   const SAMPLES = {
     automatismos: { es: [['Motor corredizo 600 kg', 2450000], ['Cremallera x 6 m', 330000], ['Instalación y puesta en marcha', 700000]],
       en: [['Sliding gate motor 600 kg', 2450000], ['Rack x 6 m', 330000], ['Installation and setup', 700000]] },
@@ -298,17 +335,96 @@
       en: [['A/C service 12,000 BTU', 180000], ['Gas recharge', 250000], ['Labor', 150000]] },
     cctv: { es: [['Kit 4 cámaras HD', 1150000], ['Cableado y accesorios', 280000], ['Instalación y configuración', 450000]],
       en: [['4 HD camera kit', 1150000], ['Cabling and accessories', 280000], ['Installation and setup', 450000]] },
+    plomeria: { es: [['Cambio de llave mezcladora', 220000], ['Tubería y accesorios', 160000], ['Mano de obra', 180000]],
+      en: [['Mixer tap replacement', 220000], ['Pipes and fittings', 160000], ['Labor', 180000]] },
+    gas: { es: [['Revisión de la instalación de gas', 150000], ['Cambio de regulador y manguera', 190000], ['Mano de obra', 140000]],
+      en: [['Gas installation check', 150000], ['Regulator and hose replacement', 190000], ['Labor', 140000]] },
+    metalmecanica: { es: [['Cerradura de seguridad', 380000], ['Cambio de guías y bisagras', 210000], ['Mano de obra', 160000]],
+      en: [['Security lock', 380000], ['Rails and hinges replacement', 210000], ['Labor', 160000]] },
+    solar: { es: [['Panel solar 550 W', 980000], ['Inversor y cableado', 1450000], ['Instalación y puesta en marcha', 900000]],
+      en: [['550 W solar panel', 980000], ['Inverter and wiring', 1450000], ['Installation and setup', 900000]] },
     _: { es: [['Visita técnica y diagnóstico', 85000], ['Materiales', 420000], ['Mano de obra', 350000]],
       en: [['Site visit and diagnosis', 85000], ['Materials', 420000], ['Labor', 350000]] }
   };
 
-  const MAIN_OFICIOS = ['automatismos', 'electricidad', 'refrigeracion', 'cctv'];
+  // Los 8 oficios más pedidos van a la vista; el resto sale con "Más oficios".
+  const MAIN_OFICIOS = ['plomeria', 'electricidad', 'refrigeracion', 'metalmecanica', 'automatismos', 'cctv', 'gas', 'solar'];
+  const OTRO = '__otro';
+  const OTRO_OFICIO_ID = 'construccion'; // oficio de base para "Mi oficio no está aquí" (sin catálogo)
+  const SEEDED_KEY = 'arpa_oficios_seeded';
+  const OTRO_NOMBRE_KEY = 'arpa_oficio_otro';
   const SHORT_LABEL = {
-    es: { automatismos: 'Puertas y portones', electricidad: 'Electricidad', refrigeracion: 'Aires', cctv: 'Cámaras' },
-    en: { automatismos: 'Gates and doors', electricidad: 'Electrical', refrigeracion: 'A/C', cctv: 'Cameras' }
+    es: { automatismos: 'Puertas y portones', electricidad: 'Electricidad', refrigeracion: 'Aires', cctv: 'Cámaras',
+      plomeria: 'Plomería', metalmecanica: 'Cerrajería', gas: 'Gas', solar: 'Energía solar' },
+    en: { automatismos: 'Gates and doors', electricidad: 'Electrical', refrigeracion: 'A/C', cctv: 'Cameras',
+      plomeria: 'Plumbing', metalmecanica: 'Locksmith', gas: 'Gas', solar: 'Solar' }
   };
 
-  const state = { step: 1, name: '', oficio: '', logo: '', logoIsPhoto: false, startedAt: 0, onDone: null, showAll: false };
+  // País → moneda, formato de números y cuánto vale 1 unidad en pesos colombianos.
+  const PAISES = {
+    MX: { name: 'México', nameEn: 'Mexico', flag: '🇲🇽', locale: 'es-MX', symbol: '$', copPerUnit: 220 },
+    CO: { name: 'Colombia', nameEn: 'Colombia', flag: '🇨🇴', locale: 'es-CO', symbol: '$', copPerUnit: 1 },
+    PE: { name: 'Perú', nameEn: 'Peru', flag: '🇵🇪', locale: 'es-PE', symbol: 'S/', copPerUnit: 1080 },
+    CL: { name: 'Chile', nameEn: 'Chile', flag: '🇨🇱', locale: 'es-CL', symbol: '$', copPerUnit: 4.2 },
+    US: { name: 'EE. UU.', nameEn: 'USA', flag: '🇺🇸', locale: 'en-US', symbol: '$', copPerUnit: 4000 }
+  };
+  const TZ_PAIS = [
+    [/^America\/(Mexico_City|Monterrey|Merida|Cancun|Chihuahua|Hermosillo|Mazatlan|Tijuana|Matamoros|Ojinaga|Bahia_Banderas|Ciudad_Juarez)$/, 'MX'],
+    [/^America\/Bogota$/, 'CO'],
+    [/^America\/Lima$/, 'PE'],
+    [/^(America\/Santiago|Pacific\/Easter)$/, 'CL']
+  ];
+
+  /** País del usuario: el guardado en Ajustes; si no, la región del idioma (es-MX); si no, la zona horaria. */
+  function detectPais() {
+    try {
+      const saved = global.ArpaBrand?.getSettings?.()?.country;
+      if (saved && PAISES[saved] && localStorage.getItem('arpa_pais_elegido') === saved) return saved;
+    } catch (e) { /* ignore */ }
+    try {
+      const lang = String(navigator.language || '');
+      const m = lang.match(/[-_]([A-Za-z]{2})$/);
+      if (m && PAISES[m[1].toUpperCase()]) return m[1].toUpperCase();
+    } catch (e) { /* ignore */ }
+    try {
+      const tz = (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || '';
+      for (let i = 0; i < TZ_PAIS.length; i += 1) if (TZ_PAIS[i][0].test(tz)) return TZ_PAIS[i][1];
+    } catch (e) { /* ignore */ }
+    try {
+      const prof = global.ArpaPricing?.getCountryProfile?.();
+      if (prof && PAISES[prof.code]) return prof.code;
+    } catch (e) { /* ignore */ }
+    return 'CO';
+  }
+
+  /** Precio de ejemplo en la moneda del país, redondo (no 11.136,36). */
+  function priceFor(cop, pais) {
+    const p = PAISES[pais] || PAISES.CO;
+    const v = cop / p.copPerUnit;
+    if (pais === 'CO') return Math.round(v);
+    if (pais === 'US') return v < 100 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10;
+    if (pais === 'CL') return Math.round(v / 1000) * 1000;
+    return v < 1000 ? Math.round(v / 10) * 10 : Math.round(v / 50) * 50;
+  }
+
+  /** Dinero con el símbolo y los puntos/comas del país: CO $ 2.450.000 · MX $ 11,150 · PE S/ 2,270. */
+  function formatMoney(n, pais) {
+    const p = PAISES[pais] || PAISES.CO;
+    let txt;
+    try { txt = Math.round(n).toLocaleString(p.locale, { maximumFractionDigits: 0 }); } catch (e) { txt = String(Math.round(n)); }
+    // es-CO/es-CL con 4 cifras no lleva punto en algunos motores: se pone siempre.
+    if ((pais === 'CO' || pais === 'CL') && /^\d{4,}$/.test(txt)) txt = txt.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return p.symbol + ' ' + txt;
+  }
+
+  /** Líneas del ejemplo ya en la moneda del país: [[texto, precio], ...]. */
+  function buildSample(oficioId, pais, lng) {
+    const set = SAMPLES[oficioId] || SAMPLES._;
+    const items = set[lng] || set.es;
+    return items.map((it) => [it[0], priceFor(it[1], pais)]);
+  }
+
+  const state = { step: 1, name: '', oficio: '', otroNombre: '', pais: '', logo: '', logoIsPhoto: false, startedAt: 0, onDone: null, showAll: false };
 
   function lang() {
     const l = global.ArpaI18n?.getLang?.() || 'es';
@@ -323,7 +439,7 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function money(n) {
-    return '$ ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return formatMoney(n, state.pais || detectPais());
   }
   function initials(name) {
     const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -331,11 +447,11 @@
     return ini.toUpperCase();
   }
   function oficioLabel(id) {
+    if (id === OTRO) return state.otroNombre.trim() || t('otro');
     return (SHORT_LABEL[lang()] || {})[id] || global.ArpaOficios?.getOficioLabel?.(id) || id;
   }
   function sampleFor(id) {
-    const set = SAMPLES[id] || SAMPLES._;
-    return set[lang()] || set.es;
+    return buildSample(id === OTRO ? '_' : id, state.pais || detectPais(), lang());
   }
 
   function initialsLogo(name) {
@@ -398,6 +514,8 @@
 .pm-chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #2E4370;background:transparent;color:#fff;font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}
 .pm-chip.on{background:${GOLD};border-color:${GOLD};color:${NAVY};font-weight:700}
 .pm-spacer{flex:1}
+.pm-foot{position:sticky;bottom:0;z-index:2;margin:auto -22px -28px;padding:18px 22px calc(20px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,${NAVY} 72%,rgba(11,21,48,0));display:flex;flex-direction:column;gap:10px}
+.pm-otro{margin-top:12px}
 .pm-btn{width:100%;min-height:58px;border-radius:16px;border:none;background:${GOLD};color:${NAVY};font-family:inherit;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;box-shadow:0 10px 30px rgba(201,168,76,.3)}
 .pm-btn:disabled{opacity:.4;box-shadow:none;cursor:default}
 .pm-btn2{width:100%;min-height:50px;border-radius:14px;border:1px solid #2E4370;background:transparent;color:#fff;font-family:inherit;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
@@ -438,16 +556,24 @@
 
   function renderStep1() {
     const all = global.ArpaOficios?.getOficiosList?.() || [];
-    const ids = state.showAll ? all.map((o) => o.id) : MAIN_OFICIOS.slice();
-    if (state.oficio && !ids.includes(state.oficio)) ids.push(state.oficio);
-    const chips = ids.map((id) => '<button type="button" class="pm-chip' + (state.oficio === id ? ' on' : '') + '" data-pm-oficio="' + esc(id) + '">' + esc(oficioLabel(id)) + '</button>').join('')
-      + (state.showAll ? '' : '<button type="button" class="pm-chip" data-pm-more="1">' + esc(t('more')) + '</button>');
+    const ids = MAIN_OFICIOS.filter((id) => all.some((o) => o.id === id));
+    if (state.showAll) all.forEach((o) => { if (!ids.includes(o.id)) ids.push(o.id); });
+    const chip = (id, label, extra) => '<button type="button" class="pm-chip' + (state.oficio === id ? ' on' : '') + '" data-pm-oficio="' + esc(id) + '"' + (extra || '') + '>' + esc(label) + '</button>';
+    const chips = ids.map((id) => chip(id, oficioLabel(id))).join('')
+      + (state.showAll ? '' : '<button type="button" class="pm-chip" data-pm-more="1">' + esc(t('more')) + '</button>')
+      + chip(OTRO, t('otro'));
+    const otro = state.oficio === OTRO
+      ? '<div class="pm-otro"><label class="pm-label" for="pm-otro">' + esc(t('otro_label')) + '</label><input class="pm-input" id="pm-otro" type="text" maxlength="40" placeholder="' + esc(t('otro_ph')) + '" value="' + esc(state.otroNombre) + '"></div>'
+      : '';
+    const en = lang() === 'en';
+    const paises = Object.keys(PAISES).map((c) => '<button type="button" class="pm-chip' + (state.pais === c ? ' on' : '') + '" data-pm-pais="' + c + '">' + PAISES[c].flag + ' ' + esc(en ? PAISES[c].nameEn : PAISES[c].name) + '</button>').join('');
     return bars(1)
       + '<div><p class="pm-tag">' + esc(t('step1_tag')) + '</p><h1 class="pm-title" id="pm-title">' + esc(t('step1_title')) + '</h1><p class="pm-sub">' + esc(t('step1_sub')) + '</p></div>'
       + '<div><label class="pm-label" for="pm-name">' + esc(t('name_label')) + '</label><input class="pm-input" id="pm-name" type="text" autocomplete="organization" maxlength="60" placeholder="' + esc(t('name_ph')) + '" value="' + esc(state.name) + '"></div>'
-      + '<div><span class="pm-label">' + esc(t('oficio_label')) + '</span><div class="pm-chips">' + chips + '</div></div>'
+      + '<div><span class="pm-label">' + esc(t('pais_label')) + '</span><div class="pm-chips">' + paises + '</div></div>'
+      + '<div><span class="pm-label">' + esc(t('oficio_label')) + '</span><div class="pm-chips">' + chips + '</div>' + otro + '</div>'
       + '<div class="pm-spacer"></div>'
-      + '<button type="button" class="pm-btn" id="pm-next1"' + (canNext1() ? '' : ' disabled') + '>' + esc(t('next')) + ICON_ARROW + '</button>';
+      + '<div class="pm-foot"><button type="button" class="pm-btn" id="pm-next1"' + (canNext1() ? '' : ' disabled') + '>' + esc(t('next')) + ICON_ARROW + '</button></div>';
   }
 
   function renderStep2() {
@@ -459,7 +585,7 @@
       + '<label class="pm-pick">' + ICON_IMG + esc(t('gallery')) + '<input type="file" accept="image/png,image/jpeg,image/webp" data-pm-file="1"></label>'
       + '</div>'
       + '<div class="pm-spacer"></div>'
-      + '<div class="pm-actions"><button type="button" class="pm-btn" id="pm-next2">' + esc(t('see')) + ICON_ARROW + '</button>'
+      + '<div class="pm-foot"><button type="button" class="pm-btn" id="pm-next2">' + esc(t('see')) + ICON_ARROW + '</button>'
       + '<button type="button" class="pm-link" id="pm-back">' + esc(t('back')) + '</button></div>';
   }
 
@@ -475,11 +601,12 @@
       + '<div class="pm-total"><span>' + esc(t('total')) + '</span><b>' + money(total) + '</b></div></div></div>'
       + '<p class="pm-sub pm-center">' + esc(t('magic_sub')) + '</p>'
       + '<div class="pm-spacer"></div>'
-      + '<div class="pm-actions"><button type="button" class="pm-btn" id="pm-done">' + esc(t('real')) + ICON_ARROW + '</button>'
+      + '<div class="pm-foot"><button type="button" class="pm-btn" id="pm-done">' + esc(t('real')) + ICON_ARROW + '</button>'
       + '<button type="button" class="pm-btn2" id="pm-share">' + ICON_SEND + esc(t('share')) + '</button></div>';
   }
 
   function canNext1() {
+    if (state.oficio === OTRO && state.otroNombre.trim().length < 2) return false;
     return state.name.trim().length >= 2 && Boolean(state.oficio);
   }
 
@@ -502,13 +629,39 @@
       });
       name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
     }
+    const otroInp = el.querySelector('#pm-otro');
+    if (otroInp) {
+      otroInp.addEventListener('input', () => {
+        state.otroNombre = otroInp.value;
+        const b = el.querySelector('#pm-next1');
+        if (b) b.disabled = !canNext1();
+      });
+      otroInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') otroInp.blur(); });
+    }
     el.querySelectorAll('[data-pm-oficio]').forEach((b) => b.addEventListener('click', () => {
+      const antes = state.oficio;
       state.oficio = b.getAttribute('data-pm-oficio');
+      if (state.oficio === OTRO || antes === OTRO) {
+        // Guarda lo que ya escribió en el nombre antes de volver a dibujar.
+        const nm = el.querySelector('#pm-name');
+        if (nm) state.name = nm.value;
+        render();
+        if (state.oficio === OTRO) el.querySelector('#pm-otro')?.focus();
+        return;
+      }
       el.querySelectorAll('[data-pm-oficio]').forEach((x) => x.classList.toggle('on', x === b));
       const n = el.querySelector('#pm-next1');
       if (n) n.disabled = !canNext1();
     }));
-    el.querySelector('[data-pm-more]')?.addEventListener('click', () => { state.showAll = true; render(); });
+    el.querySelectorAll('[data-pm-pais]').forEach((b) => b.addEventListener('click', () => {
+      state.pais = b.getAttribute('data-pm-pais');
+      el.querySelectorAll('[data-pm-pais]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    el.querySelector('[data-pm-more]')?.addEventListener('click', () => {
+      const nm = el.querySelector('#pm-name');
+      if (nm) state.name = nm.value;
+      state.showAll = true; render();
+    });
     el.querySelector('#pm-next1')?.addEventListener('click', () => {
       if (!canNext1()) return;
       state.name = state.name.trim();
@@ -600,7 +753,14 @@
 
   function done() {
     const cb = state.onDone;
-    const result = { companyName: state.name.trim(), oficioId: state.oficio, logo: state.logo };
+    const esOtro = state.oficio === OTRO;
+    const result = {
+      companyName: state.name.trim(),
+      oficioId: esOtro ? OTRO_OFICIO_ID : state.oficio,
+      oficioOtro: esOtro ? state.otroNombre.trim() : '',
+      pais: state.pais || detectPais(),
+      logo: state.logo
+    };
     close();
     if (typeof cb === 'function') cb(result);
   }
@@ -610,6 +770,7 @@
       if (document.getElementById(OVERLAY_ID)) return true;
       injectStyles();
       state.step = 1; state.onDone = onDone; state.startedAt = Date.now();
+      if (!state.pais) state.pais = detectPais();
       const el = document.createElement('div');
       el.id = OVERLAY_ID;
       el.setAttribute('role', 'dialog');
@@ -625,5 +786,176 @@
     }
   }
 
-  global.ArpaPrimerMinuto = { open, close };
+  global.ArpaPrimerMinuto = { open, close, _test: { buildSample, formatMoney, priceFor, detectPais, PAISES, MAIN_OFICIOS } };
+})(window);
+
+/**
+ * Primera experiencia — la cotización se hace sin estorbos:
+ *  1) "Guardar PDF" y "Enviar por WhatsApp" quedan fijos abajo, siempre a la vista.
+ *  2) Datos bancarios, observaciones, garantía y firmas salen plegados (opcionales) en pantalla;
+ *     al sacar el PDF siempre se ven completos.
+ *  3) Mide cuánto tarda cada técnico en llegar a su primer documento (evento arpa_trial_doc_saved).
+ * Todo se hace desde aquí para no tocar los archivos protegidos (index.html, arpa-cotizacion.js...).
+ */
+(function (global) {
+  'use strict';
+
+  const T0_KEY = 'arpa_pe_t0';
+  const PRIMER_PDF_KEY = 'arpa_pe_primer_pdf';
+  const STYLE_ID = 'primera-experiencia-css';
+
+  const FOLDS = [
+    { id: 'cot-obs-section', es: 'Observaciones', en: 'Notes', open: () => Boolean(document.getElementById('cot-obs')?.value?.trim()) },
+    { id: 'cot-garantia-section', es: 'Garantía', en: 'Warranty' },
+    { id: 'cot-aprobacion-section', es: 'Firmas', en: 'Signatures' },
+    { bankOf: 'brand-bank-block', es: 'Datos bancarios', en: 'Bank details' },
+    { bankOf: 'brand-bank-block-formato', es: 'Datos bancarios', en: 'Bank details' }
+  ];
+
+  function lang() {
+    return (global.ArpaI18n?.getLang?.() || 'es') === 'en' ? 'en' : 'es';
+  }
+
+  function injectStyles() {
+    if (document.getElementById(STYLE_ID)) return;
+    const css = `
+#pdf-actions-cot,#pdf-actions-formato{min-height:150px;padding:0 !important;border-top:0 !important}
+#pdf-actions-formato{min-height:70px}
+#pdf-actions-cot .pdf-actions-stack,#pdf-actions-formato .pdf-actions-stack{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--pe-nav,57px);width:100%;max-width:760px;z-index:60;box-sizing:border-box;background:var(--bg,#fff);padding:10px 16px 10px;box-shadow:0 -8px 20px rgba(0,0,0,.16);display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pdf-actions-cot .pdf-actions-stack>button,#pdf-actions-formato .pdf-actions-stack>button{margin:0;min-height:50px}
+#pdf-actions-cot .pdf-actions-stack>button:nth-child(n+3){grid-column:1/-1;min-height:38px;font-size:13px}
+#pdf-actions-formato .pdf-actions-stack>button:only-child{grid-column:1/-1}
+.pe-fold-toggle{width:100%;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;border-radius:10px;border:1px dashed var(--border,#c9cfdd);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:14px;cursor:pointer;text-align:left}
+.pe-fold-toggle small{font-weight:500;opacity:.65;font-size:12px}
+.pe-fold-toggle .pe-chev{font-size:18px;line-height:1}
+@media screen{
+  body:not(.is-printing):not(.cot-pdf-fixed-width) .pe-fold:not(.pe-open)>*:not(.pe-fold-toggle){display:none !important}
+  body:not(.is-printing):not(.cot-pdf-fixed-width) .pe-fold>.section-title{display:none !important}
+}
+body.is-printing .pe-fold-toggle,body.cot-pdf-fixed-width .pe-fold-toggle{display:none !important}
+@media print{.pe-fold-toggle{display:none !important}#pdf-actions-cot .pdf-actions-stack,#pdf-actions-formato .pdf-actions-stack{position:static;transform:none;box-shadow:none}}
+`;
+    const st = document.createElement('style');
+    st.id = STYLE_ID;
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
+  function labelFor(def) {
+    return def[lang()] || def.es;
+  }
+
+  function setToggleState(sec, btn, def) {
+    const open = sec.classList.contains('pe-open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.innerHTML = '<span>' + labelFor(def) + ' <small>· ' + (lang() === 'en' ? 'optional' : 'opcional') + '</small></span><span class="pe-chev" aria-hidden="true">' + (open ? '−' : '+') + '</span>';
+  }
+
+  function foldSection(sec, def) {
+    if (!sec || sec.classList.contains('pe-fold')) return;
+    sec.classList.add('pe-fold');
+    if (typeof def.open === 'function' && def.open()) sec.classList.add('pe-open');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pe-fold-toggle no-print';
+    btn.addEventListener('click', () => {
+      sec.classList.toggle('pe-open');
+      setToggleState(sec, btn, def);
+    });
+    sec.insertBefore(btn, sec.firstChild);
+    setToggleState(sec, btn, def);
+  }
+
+  function initFolds() {
+    FOLDS.forEach((def) => {
+      const el = document.getElementById(def.id || def.bankOf);
+      if (!el) return;
+      foldSection(def.id ? el : el.closest('.section'), def);
+    });
+  }
+
+  function readT0() {
+    try {
+      const v = Number(localStorage.getItem(T0_KEY));
+      if (v > 0) return v;
+      // Respaldo: el id de la prueba lleva la hora de inicio (t-<milisegundos>-xxxxxx).
+      const m = String(localStorage.getItem('arpa_trial_id') || '').match(/^t-(\d{12,})-/);
+      return m ? Number(m[1]) : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /** Marca la hora en que el técnico abrió la app por primera vez (una sola vez). */
+  function markStart() {
+    try {
+      if (!localStorage.getItem(T0_KEY)) localStorage.setItem(T0_KEY, String(Date.now()));
+    } catch (e) { /* ignore */ }
+  }
+
+  /** Guarda en cuántos minutos llegó al primer documento. Solo la primera vez. */
+  function recordFirstDoc(docType, now) {
+    try {
+      if (localStorage.getItem(PRIMER_PDF_KEY)) return null;
+      // Quien ya había guardado un documento antes de esta medición no cuenta (sus minutos serían falsos).
+      if (localStorage.getItem('arpa_trial_doc_saved') === 'true') return null;
+      const t0 = readT0();
+      const ts = now || Date.now();
+      const seg = t0 ? Math.max(0, Math.round((ts - t0) / 1000)) : null;
+      const rec = {
+        seg,
+        min: seg == null ? null : Math.round(seg / 6) / 10,
+        tipo: docType || '',
+        en3: seg == null ? null : seg <= 180,
+        pais: localStorage.getItem('arpa_trial_pais') || localStorage.getItem('arpa_pais_elegido') || '',
+        oficio: localStorage.getItem('arpa_rubro') || '',
+        trialId: localStorage.getItem('arpa_trial_id') || '',
+        ts
+      };
+      localStorage.setItem(PRIMER_PDF_KEY, JSON.stringify(rec));
+      try { global.dispatchEvent(new CustomEvent('arpa-primer-pdf', { detail: rec })); } catch (e) { /* ignore */ }
+      return rec;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function getMedicion() {
+    try { return JSON.parse(localStorage.getItem(PRIMER_PDF_KEY) || 'null'); } catch (e) { return null; }
+  }
+
+  function wrapTrialCapture() {
+    const tc = global.ArpaTrialCapture;
+    if (!tc || typeof tc.onDocumentSaved !== 'function' || tc.__peWrapped) return;
+    const original = tc.onDocumentSaved;
+    tc.__peWrapped = true;
+    tc.onDocumentSaved = function (docType) {
+      recordFirstDoc(docType);
+      return original.apply(this, arguments);
+    };
+  }
+
+  /** La barra de abajo de la app (OT, Cotización...) tapa lo que queda pegado al borde: se mide su alto. */
+  function syncNavHeight() {
+    try {
+      const nav = document.querySelector('.main-menu');
+      const h = nav ? Math.round(nav.getBoundingClientRect().height) : 0;
+      document.documentElement.style.setProperty('--pe-nav', (h > 0 && h < 140 ? h : 57) + 'px');
+    } catch (e) { /* ignore */ }
+  }
+
+  function init() {
+    injectStyles();
+    syncNavHeight();
+    global.addEventListener('resize', syncNavHeight);
+    markStart();
+    wrapTrialCapture();
+    initFolds();
+  }
+
+  global.ArpaPrimeraExperiencia = { init, initFolds, recordFirstDoc, getMedicion, markStart, PRIMER_PDF_KEY, T0_KEY };
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', init);
+  }
 })(window);

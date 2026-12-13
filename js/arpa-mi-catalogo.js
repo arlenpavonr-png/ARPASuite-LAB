@@ -819,6 +819,7 @@
             <div class="catalogo-toolbar">
               <div class="catalogo-toolbar-row">
                 <input type="search" id="catalogo-buscar-${escapeHtml(oficioId)}" data-i18n-placeholder="cat.placeholder.buscar" placeholder="🔍 Buscar por nombre o referencia…" autocomplete="off" inputmode="search">
+                <button type="button" class="btn-catalogo-import btn-catalogo-import-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.importar">📥 Importar Excel/CSV</button>
                 <button type="button" class="btn-catalogo-import btn-catalogo-seed-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.cargar_catalogo_base">📦 Cargar catálogo base (${seedCount})</button>
                 <button type="button" class="btn-catalogo-import btn-catalogo-maestro-oficio" data-oficio="${escapeHtml(oficioId)}">☁️ Catálogo maestro</button>
                 <button type="button" class="btn-catalogo-import btn-catalogo-add-oficio" data-oficio="${escapeHtml(oficioId)}" data-i18n="cat.btn.agregar_producto">+ Agregar producto</button>
@@ -841,6 +842,10 @@
         searchByOficio[oficioId] = e.target.value;
         currentOficioId = oficioId;
         renderProductGroups(oficioId);
+      });
+      container.querySelector(`.btn-catalogo-import-oficio[data-oficio="${oficioId}"]`)?.addEventListener('click', () => {
+        currentOficioId = oficioId;
+        triggerImportPicker();
       });
       container.querySelector(`.btn-catalogo-seed-oficio[data-oficio="${oficioId}"]`)?.addEventListener('click', () => {
         currentOficioId = oficioId;
