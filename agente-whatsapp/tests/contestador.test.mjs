@@ -864,7 +864,7 @@ test('ARPA Suite v34/v36: Excel y aparatos con respuesta fija sin avisar; el cli
   for (const q of ['¿Puedo usarla en 12 celulares?', '¿Se puede usar en nueve dispositivos?', 'Necesito más de 8 celulares', 'Tengo un computador en la oficina']) {
     assert.notEqual(gs.decidirHandoff_(q, { reglas, pais: 'Perú' }).motivo, 'aparatos', q);
   }
-  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico es una licencia personal: una sola persona la usa en hasta 2 aparatos suyos (por ejemplo celular y PC, o celular y tablet). El plan PYME, para equipos, permite hasta 4, y el White Label hasta 8.');
+  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
   assert.match(gs.motivoLegible_('handoff_aparatos,respuesta_fija'), /aparatos/);
   const c = gs.cerebroArpaSuite_();
   assert.match(c, /SOLO pase el caso si pide MÁS de 8/);
@@ -1277,4 +1277,12 @@ test('v39: cerebro — tres planes completos, solo Gumroad y respuestas cortas s
 test('v39: chat de prueba — deduce "ya se pasó a Arlen" del texto de las respuestas', () => {
   assert.equal(gs.yaSePasoEnTextos_([{ rol: 'asistente', texto: 'Con gusto. Le paso su caso a Arlen, que le responde pronto.' }]), true);
   assert.equal(gs.yaSePasoEnTextos_([{ rol: 'cliente', texto: 'paso su caso a Arlen' }, { rol: 'asistente', texto: 'Hola' }]), false);
+});
+
+test('v39: respuesta fija de aparatos (texto exacto del Gerente) y cuándo NO se dispara', () => {
+  assert.equal(AS.respuestasFijas.aparatos, 'El plan Técnico es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  const h = (t) => gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais: 'México' }).motivo;
+  assert.equal(h('cuántos celulares puedo usar con cada plan?'), 'aparatos');
+  assert.notEqual(h('puedo cambiar de celular y seguir con mi licencia?'), 'aparatos');
+  assert.notEqual(h('la firma del cliente se hace en el celular?'), 'aparatos');
 });
