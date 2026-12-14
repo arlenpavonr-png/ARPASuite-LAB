@@ -413,6 +413,10 @@
 .aih .pie .ad u{text-decoration:none;color:#B8902F;font-weight:700}
 `;
 
+  function idEmpresa() {
+    try { return (global.ArpaPricing && global.ArpaPricing.getTaxIdLabel && global.ArpaPricing.getTaxIdLabel()) || 'NIT'; } catch (e) { return 'NIT'; }
+  }
+
   function fila(etq, v) { return v ? '<tr><td>' + esc(etq) + '</td><td>' + esc(v) + '</td></tr>' : ''; }
 
   function cabeceraHtml(d, corta) {
@@ -421,7 +425,7 @@
       return '<div class="hdr corta"><div class="emp"><h1>' + esc(e.nombre || 'Mi empresa') + '</h1></div>' +
         '<div class="num"><div class="t">INFORME DE SERVICIO</div><div class="n">' + esc(d.numero || '') + '</div></div></div><div class="gold"></div>';
     }
-    const contacto = [e.nit ? 'NIT ' + e.nit : '', e.tel ? 'WhatsApp ' + telefonoLegible(e.tel) : ''].filter(Boolean).join(' · ');
+    const contacto = [e.nit ? idEmpresa() + ' ' + e.nit : '', e.tel ? 'WhatsApp ' + telefonoLegible(e.tel) : ''].filter(Boolean).join(' · ');
     const linea2 = [e.direccion, e.web].filter(Boolean).join(' · ');
     return '<div class="hdr">' + (e.logo ? '<div class="logo"><img src="' + esc(e.logo) + '"></div>' : '') +
       '<div class="emp"><h1>' + esc(e.nombre || 'Mi empresa') + '</h1>' +
@@ -448,7 +452,7 @@
 
     b.push('<div class="ok"><div class="ic">✓</div><div><b>' + esc(titulo) + '</b>' + (res ? '<span>' + esc(res) + '</span>' : '') + '</div></div>');
     b.push('<h2>Cliente y equipo</h2><table>' +
-      fila('Cliente', [d.cliente.nombre, d.cliente.nit ? 'NIT ' + d.cliente.nit : ''].filter(Boolean).join(' · ')) +
+      fila('Cliente', [d.cliente.nombre, d.cliente.nit ? idEmpresa() + ' ' + d.cliente.nit : ''].filter(Boolean).join(' · ')) +
       fila('Teléfono', telefonoLegible(d.cliente.tel)) +
       fila('Dirección', d.cliente.direccion) +
       fila('Servicio', d.tipoServicio) +

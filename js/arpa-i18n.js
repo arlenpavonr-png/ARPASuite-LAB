@@ -337,6 +337,7 @@
     'cat.intro': 'Your products are grouped by category. Quote will use this catalog when items are loaded.',
     'cat.placeholder.buscar': '🔍 Search by name or reference…',
     'cat.btn.importar': '📥 Import Excel/CSV',
+    'cat.btn.pegar_lista': '📋 Paste list',
     'cat.btn.cargar_accessmatic': '📦 Load Accessmatic',
     'cat.btn.cargar_elite': '📦 Load Elite',
     'cat.btn.cargar_bft_nas': '📦 Load BFT + NAS',
@@ -1915,7 +1916,7 @@
       CO: { phone: '+57 300 000 0000', cityEs: 'Medellín', cityEn: 'Medellín' },
       MX: { phone: '+52 55 0000 0000', cityEs: 'Ciudad de México', cityEn: 'Mexico City' },
       CL: { phone: '+56 9 0000 0000', cityEs: 'Santiago', cityEn: 'Santiago' },
-      PE: { phone: '+51 1 000 0000', cityEs: 'Lima', cityEn: 'Lima' },
+      PE: { phone: '+51 987 654 321', cityEs: 'Lima', cityEn: 'Lima' },
       US: { phone: '+1 555 000 0000', cityEs: 'Miami', cityEn: 'Miami' }
     };
     return map[country] || map.CO;
@@ -1933,11 +1934,13 @@
       'formato.titulo.metalmecanica': country === 'CO' ? 'Tipo de Trabajo de Cerrajería' : 'Tipo de Trabajo de Herrería',
       'cot.table.pvp_unit': 'PRECIO UNIT.',
       'formato.placeholder.telefono': ph.phone,
+      'trial_capture.placeholder_phone': 'Ej: ' + ph.phone,
       'formato.placeholder.ciudad': ph.cityEs
     };
     var en = {
       'cot.table.pvp_unit': 'UNIT PRICE',
       'formato.placeholder.telefono': ph.phone,
+      'trial_capture.placeholder_phone': 'E.g. ' + ph.phone,
       'formato.placeholder.ciudad': ph.cityEn
     };
     if (country === 'MX') {
@@ -1978,6 +1981,39 @@
         'tax.label.iva': 'VAT',
         'cot.nota_legal': '<strong>Note:</strong> Quote valid for <strong>15 calendar days</strong>. Prices in {moneda_nombre} ({moneda_codigo}).',
         'brand.banco.linea': 'Transfer details: {bank} · {tipo} · No. {numero}'
+      });
+    }
+    if (country === 'PE') {
+      // Perú: la empresa usa RUC y la persona DNI (no NIT ni cédula). Cuenta: número o CCI.
+      Object.assign(es, {
+        'settings.label.nit': 'RUC',
+        'formato.label.nit_cedula': 'RUC / DNI',
+        'formato.placeholder.nit_cedula': 'RUC o DNI',
+        'formato.firma.placeholder.doc': 'DNI',
+        'settings.label.holder_doc_optional': 'RUC / DNI del titular (opcional)',
+        'settings.label.technician_doc_optional': 'DNI del técnico (opcional)',
+        'settings.label.account_number': 'Número de cuenta / CCI',
+        'settings.placeholder.account_number': 'CCI (20 dígitos) o número de cuenta',
+        'cc.cobrador.cedula_nit': 'DNI personal',
+        'cc.cobrador.nit_empresa': 'RUC empresa',
+        'cc.label.nit_cc': 'RUC / DNI',
+        'cc.label.nit_titular': 'RUC / DNI titular',
+        'cc.placeholder.doc_titular': 'RUC o DNI del titular'
+      });
+      Object.assign(en, {
+        'settings.label.nit': 'RUC',
+        'formato.label.nit_cedula': 'RUC / DNI',
+        'formato.placeholder.nit_cedula': 'RUC or DNI',
+        'formato.firma.placeholder.doc': 'DNI',
+        'settings.label.holder_doc_optional': 'Holder RUC / DNI (optional)',
+        'settings.label.technician_doc_optional': 'Technician DNI (optional)',
+        'settings.label.account_number': 'Account number / CCI',
+        'settings.placeholder.account_number': 'CCI (20 digits) or account number',
+        'cc.cobrador.cedula_nit': 'Personal DNI',
+        'cc.cobrador.nit_empresa': 'Company RUC',
+        'cc.label.nit_cc': 'RUC / DNI',
+        'cc.label.nit_titular': 'Holder RUC / DNI',
+        'cc.placeholder.doc_titular': 'Holder RUC or DNI'
       });
     }
     return lang === 'en' ? en : es;
