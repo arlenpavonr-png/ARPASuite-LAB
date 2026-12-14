@@ -143,7 +143,7 @@
 
   function resultadoHtml() {
     const calc = calcularPeso(st.tipo, st.material, st.ancho, st.alto, st.hojas);
-    if (!calc) return '<p class="cp-nota">' + t('Escribe el ancho y el alto.', 'Enter width and height.') + '</p>';
+    if (!calc) return '<p class="cp-nota">' + t('Escriba el ancho y el alto.', 'Enter width and height.') + '</p>';
     let html = '<div class="cp-kg">' + calc.peso.toLocaleString('es-CO') + ' <span>kg</span></div>';
     if (calc.porHoja != null) {
       html += '<p class="cp-nota">' + t('Unos ', 'About ') + calc.porHoja + t(' kg y ', ' kg and ') + calc.largoHoja + t(' m por hoja.', ' m per leaf.') + '</p>';
@@ -151,9 +151,9 @@
     const lista = motoresRecomendados(st.tipo, calc);
     const catalogo = global.ArpaCotizacion?.getCatalogoActivo?.() || [];
     if (!(MOTORES[st.tipo] || []).length) {
-      html += '<p class="cp-nota">' + t('Para este tipo de puerta, elige el motor en tu catálogo según el peso.', 'For this door type, pick the motor from your catalog by weight.') + '</p>';
+      html += '<p class="cp-nota">' + t('Para este tipo de puerta, elija el motor en su catálogo según el peso.', 'For this door type, pick the motor from your catalog by weight.') + '</p>';
     } else if (!lista.length) {
-      html += '<p class="cp-nota">' + t('Ningún motor de la lista aguanta este peso con margen. Revisa en tu catálogo uno más fuerte.', 'No listed motor handles this weight with margin. Look for a stronger one in your catalog.') + '</p>';
+      html += '<p class="cp-nota">' + t('Ningún motor de la lista aguanta este peso con margen. Revise en su catálogo uno más fuerte.', 'No listed motor handles this weight with margin. Look for a stronger one in your catalog.') + '</p>';
     } else {
       html += '<p class="cp-nota">' + t('Motores que le sirven (con margen: Accessmatic 30 %, BFT 20 %):', 'Suitable motors (margin: Accessmatic 30%, BFT 20%):') + '</p><ul class="cp-lista">';
       lista.forEach(function (x) {
@@ -162,7 +162,7 @@
         html += '<li><div><b>' + escapeHtml(x.m + ' ' + x.n) + '</b><small>' + escapeHtml(capTxt) + '</small></div>' +
           (prod
             ? '<button type="button" class="cp-add" data-cod="' + escapeHtml(x.cod) + '">' + escapeHtml(formatoPrecio(precioCatalogo(prod))) + '<br>' + t('Agregar', 'Add') + '</button>'
-            : '<span class="cp-falta">' + t('No está en tu catálogo', 'Not in your catalog') + '</span>') +
+            : '<span class="cp-falta">' + t('No está en su catálogo', 'Not in your catalog') + '</span>') +
           '</li>';
       });
       html += '</ul>';

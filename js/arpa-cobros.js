@@ -95,7 +95,7 @@
       <div class="cobro-row" data-index="${index}">
         <div class="field cobro-desc-field">
           <label>${window.ArpaI18n.t('cobros.descripcion')}</label>
-          <input type="text" class="cobro-desc" value="${escapeAttr(line.desc)}" placeholder="${escapeAttr(window.ArpaI18n.t('cobros.descripcion_placeholder'))}">
+          <textarea class="cobro-desc" rows="2" placeholder="${escapeAttr(window.ArpaI18n.t('cobros.descripcion_placeholder'))}">${escapeText(line.desc)}</textarea>
         </div>
         <div class="field cobro-valor-field">
           <label>${window.ArpaI18n.t('cobros.valor_cop', { moneda: window.ArpaPricing?.getDefaultCurrency?.() || 'COP' })}</label>
@@ -130,6 +130,10 @@
     });
 
     notifyChange(storeId);
+  }
+
+  function escapeText(str) {
+    return String(str == null ? '' : str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
   function escapeAttr(str) {

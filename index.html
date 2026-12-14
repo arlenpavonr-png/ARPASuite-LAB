@@ -727,7 +727,12 @@
     border-radius: 10px;
     padding: 12px;
   }
-  .cobros-editor { display: flex; flex-direction: column; gap: 10px; }
+  .cobros-editor { display: flex; flex-direction: column; gap: 6px; }
+  /* Cotización más corta: las filas de cobros ocupan menos; la etiqueta solo en la primera fila. */
+  #cobros-editor-cot .cobro-row { padding: 8px 10px; gap: 8px; grid-template-columns: 1fr 104px auto; }
+  /* La descripción del cobro puede ocupar 2 líneas para leerse completa a 390 px. */
+  .cobro-row textarea.cobro-desc { resize: none; min-height: 52px; line-height: 1.25; overflow: hidden; }
+  #cobros-editor-cot .cobro-row:not(:first-child) .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* ── MENÚ PRINCIPAL ── */
   .main-menu {
@@ -3052,8 +3057,7 @@ document.documentElement.classList.add('license-checking');
       <p class="license-gate-sub" data-i18n="license_gate.expired_title">Su prueba de 7 días ha terminado.</p>
       <p class="license-gate-sub" data-i18n="license_gate.expired_sub">Elija un plan para seguir usando ARPA Suite. Recibirá su código por email al comprar.</p>
       <div class="license-gate-upgrade-btns">
-        <a id="license-btn-pro" class="license-gate-btn-pro" href="https://arpatechnologyglobal.com/" target="_blank" rel="noopener" data-i18n="license_gate.btn_pro">Comprar plan Pro</a>
-        <a id="license-btn-pyme" class="license-gate-btn-pyme" href="https://arpatechnologyglobal.com/" target="_blank" rel="noopener" data-i18n="license_gate.btn_pyme">Comprar plan PYME</a>
+        <a id="license-btn-comprar" class="license-gate-btn-pro" href="https://wa.me/573016092542?text=Hola%2C%20quiero%20comprar%20ARPA%20Suite" target="_blank" rel="noopener" data-i18n="license_gate.btn_comprar">Comprar ARPA Suite</a>
       </div>
       <a id="license-btn-whatsapp" class="license-gate-btn-link" href="https://wa.me/573016092542" target="_blank" rel="noopener" data-i18n="license_gate.btn_whatsapp">¿Dudas? Escríbenos por WhatsApp</a>
       <p class="license-gate-manual-link"><span data-i18n="license_gate.have_code">¿Ya tiene un código Técnico, PYME o White Label?</span> <a href="#" id="license-show-manual" data-i18n="license_gate.enter_code">Ingréselo aquí</a></p>
@@ -3105,11 +3109,11 @@ document.documentElement.classList.add('license-checking');
       <h2 id="onboarding-otro-title" data-i18n="onboarding.otro.title">Así funciona ARPA Suite</h2>
     </div>
     <div class="settings-modal-body">
-      <p class="onboarding-demo-text" data-i18n="onboarding.otro.text_intro">Vas a llenar este formato en el sitio del cliente, desde el celular.</p>
+      <p class="onboarding-demo-text" data-i18n="onboarding.otro.text_intro">Va a llenar este formato en el sitio del cliente, desde el celular.</p>
       <ul class="onboarding-explainer-list">
-        <li data-i18n="onboarding.otro.item1">📋 Llena los datos del servicio — toma 2 minutos</li>
-        <li data-i18n="onboarding.otro.item2">📄 Genera el PDF profesional al instante</li>
-        <li data-i18n="onboarding.otro.item3">💬 Compártelo por WhatsApp o guárdalo — es gratis los primeros 7 días</li>
+        <li data-i18n="onboarding.otro.item1">📋 Llene los datos del servicio — toma 2 minutos</li>
+        <li data-i18n="onboarding.otro.item2">📄 Genere el PDF profesional al instante</li>
+        <li data-i18n="onboarding.otro.item3">💬 Compártalo por WhatsApp o guárdelo — es gratis los primeros 7 días</li>
       </ul>
     </div>
     <div class="settings-modal-footer onboarding-demo-actions">
@@ -3513,12 +3517,6 @@ document.documentElement.classList.add('license-checking');
 
   <div id="view-cotizacion" class="suite-view body" hidden>
 
-    <!-- ARPA IA slot cotización -->
-    <div id="arpa-ia-slot-cotizacion" class="arpa-ia-slot no-print"></div>
-
-    <!-- Pegar pedido: un asistente IA arma el texto y la app llena la cotización -->
-    <div id="pp-slot-cotizacion" class="no-print"></div>
-
     <div class="section">
       <div class="section-title"><span class="dot"></span><span data-i18n="cot.section.datos_cliente">Datos del Cliente</span></div>
       <div class="grid g2">
@@ -3554,7 +3552,7 @@ document.documentElement.classList.add('license-checking');
           </div>
         </div>
         <div class="resultados-cot" id="resultados-cot"></div>
-        <p id="cot-catalog-hint" class="cot-catalog-hint" hidden data-i18n="cot.hint.catalogo">Ve a Mi Catálogo para agregar tus productos</p>
+        <p id="cot-catalog-hint" class="cot-catalog-hint" hidden data-i18n="cot.hint.catalogo">Vaya a Mi Catálogo para agregar sus productos</p>
       </div>
     </div>
 
@@ -3615,6 +3613,13 @@ document.documentElement.classList.add('license-checking');
         <div class="brand-bank-info" id="brand-bank-block">&nbsp;</div>
       </div>
     </div>
+
+    <!-- Ayudas (no salen en el PDF): al final para que lo principal quede arriba -->
+    <!-- ARPA IA slot cotización -->
+    <div id="arpa-ia-slot-cotizacion" class="arpa-ia-slot no-print"></div>
+
+    <!-- Pegar pedido: un asistente IA arma el texto y la app llena la cotización -->
+    <div id="pp-slot-cotizacion" class="no-print"></div>
 
     <div class="section" id="cot-obs-section">
       <div class="section-title"><span class="dot"></span><span data-i18n="cot.section.observaciones">Observaciones</span></div>

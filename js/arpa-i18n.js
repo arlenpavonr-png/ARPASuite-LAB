@@ -22,7 +22,8 @@
     'license_gate.validating': 'Verifying license…',
     'license_gate.expired_title': 'Your 7-day trial has ended.',
     'license_gate.expired_sub': 'Choose a plan to keep using ARPA Suite. You will receive your code by email after purchase.',
-    'license_gate.btn_pro': 'Buy Pro plan',
+    'license_gate.btn_pro': 'Buy your plan',
+    'license_gate.btn_comprar': 'Buy ARPA Suite',
     'license_gate.btn_pyme': 'Buy PYME plan',
     'license_gate.btn_whatsapp': 'Questions? Message us on WhatsApp',
     'license_gate.have_code': 'Already have a Technician, PYME or White Label code?',
@@ -2035,6 +2036,18 @@
       var key = el.getAttribute('data-i18n-placeholder');
       if (!key || overrides[key] == null) return;
       el.setAttribute('placeholder', overrides[key]);
+    });
+    ocultarClabeFueraDeMexico(scope);
+  }
+
+  /** CLABE es solo de México: en otros países la opción no se ofrece (si ya está elegida, se deja). */
+  function ocultarClabeFueraDeMexico(scope) {
+    var country = (global.ArpaPricing && typeof global.ArpaPricing.getCountryCode === 'function') ? global.ArpaPricing.getCountryCode() : 'CO';
+    scope.querySelectorAll('select option[value="CLABE"]').forEach(function (opt) {
+      var esMx = country === 'MX';
+      var elegida = opt.parentNode && opt.parentNode.value === 'CLABE';
+      opt.hidden = !esMx && !elegida;
+      opt.disabled = !esMx && !elegida;
     });
   }
 

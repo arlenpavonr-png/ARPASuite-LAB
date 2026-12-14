@@ -7,7 +7,7 @@
     cotizador: [
       '<div class="section arpa-ia-cot-panel no-print" id="arpa-ia-cot-panel">',
       '  <div class="section-title"><span class="dot"></span><span>✨ ARPA IA — COTIZADOR</span></div>',
-      '  <p class="arpa-ia-cot-lead">Asistente para preparar la cotización. Describe el trabajo en tus palabras. Extrae datos y sugiere productos reales del catálogo. No reemplaza ni guarda la cotización tradicional.</p>',
+      '  <p class="arpa-ia-cot-lead">Asistente para preparar la cotización. Describa el trabajo en sus palabras. Extrae datos y sugiere productos reales del catálogo. No reemplaza ni guarda la cotización tradicional.</p>',
       '  <div class="field">',
       '    <label for="arpa-ia-cot-text">Solicitud</label>',
       '    <textarea id="arpa-ia-cot-text" placeholder="Ej. Necesito automatizar una puerta corrediza residencial de 500 kg, 5 metros, Medellín."></textarea>',

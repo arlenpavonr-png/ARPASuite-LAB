@@ -530,7 +530,7 @@
     renderTablaCot();
     const rowPrintBackups = lockCotRowsForPrint(viewRoot);
     const elementos = viewRoot.querySelectorAll(
-      'input:not([type=file]):not([type=checkbox]):not(.cot-cant-input):not(.cot-pvp-input):not(.cobro-desc):not(.cobro-valor), select, textarea'
+      'input:not([type=file]):not([type=checkbox]):not(.cot-cant-input):not(.cot-pvp-input):not(.cobro-desc):not(.cobro-valor), select, textarea:not(.cobro-desc)'
     );
     const respaldos = [];
     const obs = document.getElementById('cot-obs');
