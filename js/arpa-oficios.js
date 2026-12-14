@@ -227,6 +227,20 @@
         { label: 'Resanes y reparaciones', i18nKey: 'formato.construccion.resanes' },
         { label: 'Otra', i18nKey: 'formato.puerta.otra', otra: true }
       ])
+    },
+    {
+      // "Mi oficio no está aquí" (primer minuto): oficio general, sin catálogo precargado; el técnico agrega los suyos.
+      id: 'otro',
+      i18nKey: 'oficio.otro',
+      formatoTitulo: 'Tipo de Trabajo',
+      formatoTituloI18nKey: 'formato.titulo.otro',
+      formatoOpciones: buildFormatoOpciones('fotr', [
+        { label: 'Instalación', i18nKey: 'formato.otro.instalacion' },
+        { label: 'Mantenimiento', i18nKey: 'formato.otro.mantenimiento' },
+        { label: 'Reparación', i18nKey: 'formato.otro.reparacion' },
+        { label: 'Revisión / diagnóstico', i18nKey: 'formato.otro.revision' },
+        { label: 'Otra', i18nKey: 'formato.puerta.otra', otra: true }
+      ])
     }
   ];
 
@@ -559,8 +573,10 @@
     return normalizeOficioId(item?.oficioId);
   }
 
+  // Lista "oficial" (asistentes, catálogos base, bienvenida): sin el oficio general "otro", que no tiene catálogo ni guía técnica.
+  // La pantalla de Configuración sí lo muestra (usa OFICIOS completo).
   function getOficiosList() {
-    return OFICIOS.slice();
+    return OFICIOS.filter((o) => o.id !== 'otro');
   }
 
   function getOficioById(id) {
@@ -712,7 +728,8 @@
       linea_blanca: 'Línea Blanca / Electrodomésticos',
       solar: 'Energía Solar',
       taller_motos: 'Taller de motos',
-      construccion: 'Construcción y Acabados'
+      construccion: 'Construcción y Acabados',
+      otro: 'Otro oficio'
     };
     return fallbacks[normalizeOficioId(oficioId)] || oficioId;
   }

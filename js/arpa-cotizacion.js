@@ -638,6 +638,7 @@
     'body.is-printing:not(.is-printing-formato) .cot-catalog-hint,',
     'body.is-printing:not(.is-printing-formato) .print-hide-empty,',
     'body.is-printing:not(.is-printing-formato) #pdf-actions-cot,',
+    'body.is-printing:not(.is-printing-formato) #pdf-actions-cot-extra,',
     'body.is-printing:not(.is-printing-formato) #pdf-actions-formato,',
     'body.is-printing:not(.is-printing-formato) #view-cotizacion button,',
     'body.is-printing:not(.is-printing-formato) #view-cotizacion .tabla-productos .td-action,',

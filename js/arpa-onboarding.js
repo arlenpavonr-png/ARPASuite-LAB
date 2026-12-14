@@ -135,7 +135,8 @@
         localStorage.setItem(global.ArpaBrand.SETTINGS_CONFIGURED_KEY, 'true');
       }
       const logo = await achicarLogo(result.logo || '');
-      global.ArpaBrand?.saveSettings?.({ companyName: result.companyName, logoBase64: logo });
+      const extra = result.oficioNombre ? { oficioPersonalizado: result.oficioNombre } : {};
+      global.ArpaBrand?.saveSettings?.(Object.assign({ companyName: result.companyName, logoBase64: logo }, extra));
       global.ArpaBrand?.applyToUI?.();
     } catch (e) {
       console.warn('[arpa-onboarding] primer minuto', e);
@@ -239,7 +240,10 @@
       name_label: 'Nombre de tu empresa',
       name_ph: 'Ej: Portones Gómez',
       oficio_label: '¿Qué haces?',
-      more: 'Otro oficio',
+      more: 'Mi oficio no está aquí',
+      otro_label: '¿Cuál es tu oficio?',
+      otro_ph: 'Ej: carpintero, pintor…',
+      otro_name: 'Otro oficio',
       next: 'Seguir',
       step2_tag: 'Paso 2 de 2 · último',
       step2_title: 'Ponle tu sello',
@@ -266,7 +270,10 @@
       name_label: 'Business name',
       name_ph: "E.g. Gomez Gates",
       oficio_label: 'What do you do?',
-      more: 'Other trade',
+      more: 'My trade is not listed',
+      otro_label: 'What is your trade?',
+      otro_ph: 'E.g. carpenter, painter…',
+      otro_name: 'Other trade',
       next: 'Continue',
       step2_tag: 'Step 2 of 2 · last one',
       step2_title: 'Add your stamp',
@@ -289,6 +296,8 @@
   };
 
   // Ejemplos por oficio (solo para mostrar; no se guardan como cotización).
+  // Los montos están en pesos colombianos y se convierten a la moneda del país del técnico
+  // (México, Perú, Chile…) con la misma tabla del resto de la app.
   const SAMPLES = {
     automatismos: { es: [['Motor corredizo 600 kg', 2450000], ['Cremallera x 6 m', 330000], ['Instalación y puesta en marcha', 700000]],
       en: [['Sliding gate motor 600 kg', 2450000], ['Rack x 6 m', 330000], ['Installation and setup', 700000]] },
@@ -298,17 +307,37 @@
       en: [['A/C service 12,000 BTU', 180000], ['Gas recharge', 250000], ['Labor', 150000]] },
     cctv: { es: [['Kit 4 cámaras HD', 1150000], ['Cableado y accesorios', 280000], ['Instalación y configuración', 450000]],
       en: [['4 HD camera kit', 1150000], ['Cabling and accessories', 280000], ['Installation and setup', 450000]] },
+    plomeria: { es: [['Detección y reparación de fuga', 90000], ['Grifo monomando e instalación', 185000], ['Mano de obra', 140000]],
+      en: [['Leak detection and repair', 90000], ['Single-handle faucet and installation', 185000], ['Labor', 140000]] },
+    gas: { es: [['Revisión de instalación de gas', 120000], ['Válvula y conexiones', 95000], ['Mano de obra', 130000]],
+      en: [['Gas installation inspection', 120000], ['Valve and fittings', 95000], ['Labor', 130000]] },
+    metalmecanica: { es: [['Cambio de chapa de seguridad', 160000], ['Llaves y duplicados', 40000], ['Mano de obra', 90000]],
+      en: [['Security lock replacement', 160000], ['Keys and copies', 40000], ['Labor', 90000]] },
+    plagas: { es: [['Fumigación de vivienda', 180000], ['Control de roedores', 120000], ['Visita de seguimiento', 60000]],
+      en: [['Home fumigation', 180000], ['Rodent control', 120000], ['Follow-up visit', 60000]] },
+    linea_blanca: { es: [['Diagnóstico de lavadora', 60000], ['Bomba de desagüe', 130000], ['Mano de obra', 90000]],
+      en: [['Washing machine diagnosis', 60000], ['Drain pump', 130000], ['Labor', 90000]] },
+    solar: { es: [['Panel solar 550 W', 650000], ['Inversor 3 kW', 2800000], ['Instalación y puesta en marcha', 900000]],
+      en: [['550 W solar panel', 650000], ['3 kW inverter', 2800000], ['Installation and setup', 900000]] },
+    taller_motos: { es: [['Cambio de aceite y filtro', 55000], ['Revisión de frenos', 70000], ['Mano de obra', 45000]],
+      en: [['Oil and filter change', 55000], ['Brake check', 70000], ['Labor', 45000]] },
+    construccion: { es: [['Muro en drywall (10 m²)', 550000], ['Pintura y acabados', 380000], ['Mano de obra', 420000]],
+      en: [['Drywall wall (10 m²)', 550000], ['Paint and finishing', 380000], ['Labor', 420000]] },
     _: { es: [['Visita técnica y diagnóstico', 85000], ['Materiales', 420000], ['Mano de obra', 350000]],
       en: [['Site visit and diagnosis', 85000], ['Materials', 420000], ['Labor', 350000]] }
   };
 
-  const MAIN_OFICIOS = ['automatismos', 'electricidad', 'refrigeracion', 'cctv'];
+  // Los 8 oficios más pedidos van a la vista; "Mi oficio no está aquí" abre el resto y deja escribir el suyo.
+  const MAIN_OFICIOS = ['plomeria', 'electricidad', 'refrigeracion', 'metalmecanica', 'automatismos', 'cctv', 'gas', 'solar'];
+  const OTRO_ID = 'otro';
   const SHORT_LABEL = {
-    es: { automatismos: 'Puertas y portones', electricidad: 'Electricidad', refrigeracion: 'Aires', cctv: 'Cámaras' },
-    en: { automatismos: 'Gates and doors', electricidad: 'Electrical', refrigeracion: 'A/C', cctv: 'Cameras' }
+    es: { automatismos: 'Puertas y portones', electricidad: 'Electricidad', refrigeracion: 'Aires', cctv: 'Cámaras',
+      plomeria: 'Plomería', metalmecanica: 'Cerrajería y herrería', gas: 'Gas', solar: 'Energía solar' },
+    en: { automatismos: 'Gates and doors', electricidad: 'Electrical', refrigeracion: 'A/C', cctv: 'Cameras',
+      plomeria: 'Plumbing', metalmecanica: 'Locksmith and metalwork', gas: 'Gas', solar: 'Solar' }
   };
 
-  const state = { step: 1, name: '', oficio: '', logo: '', logoIsPhoto: false, startedAt: 0, onDone: null, showAll: false };
+  const state = { step: 1, name: '', oficio: '', oficioNombre: '', logo: '', logoIsPhoto: false, startedAt: 0, onDone: null, showAll: false };
 
   function lang() {
     const l = global.ArpaI18n?.getLang?.() || 'es';
@@ -322,8 +351,34 @@
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
+  // Moneda del técnico: la misma que usa el resto de la app (país por su zona horaria o idioma).
+  function currencyInfo() {
+    try {
+      const P = global.ArpaPricing;
+      if (P && P.getCountryProfile && P.CURRENCIES) {
+        const prof = P.getCountryProfile();
+        const cfg = P.CURRENCIES[prof.currency];
+        if (cfg) return { code: prof.country || prof.code, currency: prof.currency, symbol: cfg.symbol, locale: cfg.locale };
+      }
+    } catch (e) { /* usa pesos colombianos */ }
+    return { code: 'CO', currency: 'COP', symbol: '$', locale: 'es-CO' };
+  }
+  // Monto de ejemplo (en pesos colombianos) convertido a la moneda del país.
+  function localAmount(cop) {
+    const info = currencyInfo();
+    if (info.currency === 'COP') return Math.round(cop);
+    try {
+      const v = global.ArpaPricing.convertCop(cop, info.code);
+      if (Number.isFinite(v) && v > 0) return v;
+    } catch (e) { /* sin conversión */ }
+    return Math.round(cop);
+  }
   function money(n) {
-    return '$ ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const info = currencyInfo();
+    let txt;
+    try { txt = Math.round(n).toLocaleString(info.locale, { maximumFractionDigits: 0 }); }
+    catch (e) { txt = Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+    return info.symbol + ' ' + txt;
   }
   function initials(name) {
     const words = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -331,11 +386,12 @@
     return ini.toUpperCase();
   }
   function oficioLabel(id) {
+    if (id === OTRO_ID) return state.oficioNombre.trim() || t('otro_name');
     return (SHORT_LABEL[lang()] || {})[id] || global.ArpaOficios?.getOficioLabel?.(id) || id;
   }
   function sampleFor(id) {
     const set = SAMPLES[id] || SAMPLES._;
-    return set[lang()] || set.es;
+    return (set[lang()] || set.es).map((it) => [it[0], localAmount(it[1])]);
   }
 
   function initialsLogo(name) {
@@ -409,6 +465,10 @@
 .pm-pick{min-height:88px;border-radius:16px;border:1px solid #2E4370;background:#13204A;color:#fff;font-family:inherit;font-weight:700;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;position:relative;overflow:hidden}
 .pm-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .pm-center{text-align:center}
+.pm-chip-more{border-style:dashed;color:#E2C46B}
+.pm-otro{margin-top:18px}
+.pm-input-sm{height:52px;font-size:18px}
+.pm-chips-rest{margin-top:14px}
 .pm-doc{background:#fff;color:${NAVY_DOC};border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px rgba(201,168,76,.5),0 30px 70px rgba(0,0,0,.5),0 0 60px rgba(201,168,76,.22)}
 .pm-doc-h{background:${NAVY_DOC};padding:16px;display:flex;align-items:center;gap:12px}
 .pm-doc-h img{width:46px;height:46px;border-radius:12px;object-fit:contain;background:#fff}
@@ -438,14 +498,21 @@
 
   function renderStep1() {
     const all = global.ArpaOficios?.getOficiosList?.() || [];
-    const ids = state.showAll ? all.map((o) => o.id) : MAIN_OFICIOS.slice();
-    if (state.oficio && !ids.includes(state.oficio)) ids.push(state.oficio);
-    const chips = ids.map((id) => '<button type="button" class="pm-chip' + (state.oficio === id ? ' on' : '') + '" data-pm-oficio="' + esc(id) + '">' + esc(oficioLabel(id)) + '</button>').join('')
-      + (state.showAll ? '' : '<button type="button" class="pm-chip" data-pm-more="1">' + esc(t('more')) + '</button>');
+    // Primero los 8 más pedidos. Con "Mi oficio no está aquí" aparece, justo debajo, el campo para escribir el suyo
+    // y después los demás oficios de la lista.
+    const rest = all.map((o) => o.id).filter((id) => id !== OTRO_ID && !MAIN_OFICIOS.includes(id));
+    const chip = (id) => '<button type="button" class="pm-chip' + (state.oficio === id ? ' on' : '') + '" data-pm-oficio="' + esc(id) + '">' + esc(oficioLabel(id)) + '</button>';
+    const chips = MAIN_OFICIOS.map(chip).join('')
+      + (state.showAll ? '' : '<button type="button" class="pm-chip pm-chip-more" data-pm-more="1">' + esc(t('more')) + '</button>');
+    const otro = state.showAll
+      ? '<div class="pm-otro"><label class="pm-label" for="pm-otro">' + esc(t('otro_label')) + '</label>'
+        + '<input class="pm-input pm-input-sm" id="pm-otro" type="text" maxlength="40" placeholder="' + esc(t('otro_ph')) + '" value="' + esc(state.oficioNombre) + '">'
+        + '<div class="pm-chips pm-chips-rest">' + rest.map(chip).join('') + '</div></div>'
+      : '';
     return bars(1)
       + '<div><p class="pm-tag">' + esc(t('step1_tag')) + '</p><h1 class="pm-title" id="pm-title">' + esc(t('step1_title')) + '</h1><p class="pm-sub">' + esc(t('step1_sub')) + '</p></div>'
       + '<div><label class="pm-label" for="pm-name">' + esc(t('name_label')) + '</label><input class="pm-input" id="pm-name" type="text" autocomplete="organization" maxlength="60" placeholder="' + esc(t('name_ph')) + '" value="' + esc(state.name) + '"></div>'
-      + '<div><span class="pm-label">' + esc(t('oficio_label')) + '</span><div class="pm-chips">' + chips + '</div></div>'
+      + '<div><span class="pm-label">' + esc(t('oficio_label')) + '</span><div class="pm-chips">' + chips + '</div>' + otro + '</div>'
       + '<div class="pm-spacer"></div>'
       + '<button type="button" class="pm-btn" id="pm-next1"' + (canNext1() ? '' : ' disabled') + '>' + esc(t('next')) + ICON_ARROW + '</button>';
   }
@@ -480,7 +547,9 @@
   }
 
   function canNext1() {
-    return state.name.trim().length >= 2 && Boolean(state.oficio);
+    if (state.name.trim().length < 2) return false;
+    if (state.oficio === OTRO_ID) return state.oficioNombre.trim().length >= 2;
+    return Boolean(state.oficio);
   }
 
   function render() {
@@ -504,11 +573,34 @@
     }
     el.querySelectorAll('[data-pm-oficio]').forEach((b) => b.addEventListener('click', () => {
       state.oficio = b.getAttribute('data-pm-oficio');
+      state.oficioNombre = '';
+      const oi = el.querySelector('#pm-otro'); if (oi) oi.value = '';
       el.querySelectorAll('[data-pm-oficio]').forEach((x) => x.classList.toggle('on', x === b));
       const n = el.querySelector('#pm-next1');
       if (n) n.disabled = !canNext1();
     }));
-    el.querySelector('[data-pm-more]')?.addEventListener('click', () => { state.showAll = true; render(); });
+    el.querySelector('[data-pm-more]')?.addEventListener('click', () => {
+      state.showAll = true;
+      if (!state.oficio) state.oficio = OTRO_ID;
+      render();
+      el.querySelector('#pm-otro')?.focus();
+    });
+    const otro = el.querySelector('#pm-otro');
+    if (otro) {
+      otro.addEventListener('input', () => {
+        state.oficioNombre = otro.value;
+        // Si escribe su oficio, ese pasa a ser el elegido (se suelta el chip que hubiera tocado).
+        if (otro.value.trim()) {
+          state.oficio = OTRO_ID;
+          el.querySelectorAll('[data-pm-oficio]').forEach((x) => x.classList.remove('on'));
+        } else if (state.oficio === OTRO_ID) {
+          state.oficio = '';
+        }
+        const n = el.querySelector('#pm-next1');
+        if (n) n.disabled = !canNext1();
+      });
+      otro.addEventListener('keydown', (e) => { if (e.key === 'Enter') otro.blur(); });
+    }
     el.querySelector('#pm-next1')?.addEventListener('click', () => {
       if (!canNext1()) return;
       state.name = state.name.trim();
@@ -600,7 +692,7 @@
 
   function done() {
     const cb = state.onDone;
-    const result = { companyName: state.name.trim(), oficioId: state.oficio, logo: state.logo };
+    const result = { companyName: state.name.trim(), oficioId: state.oficio, oficioNombre: state.oficio === OTRO_ID ? state.oficioNombre.trim() : '', logo: state.logo };
     close();
     if (typeof cb === 'function') cb(result);
   }
@@ -625,5 +717,5 @@
     }
   }
 
-  global.ArpaPrimerMinuto = { open, close };
+  global.ArpaPrimerMinuto = { open, close, _test: { sampleFor, money, MAIN_OFICIOS, SAMPLES, state, render } };
 })(window);

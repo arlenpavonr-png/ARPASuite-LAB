@@ -58,6 +58,7 @@
     background-image: none;
     border-radius: 16px;
     overflow: hidden;
+    overflow: clip;
     box-shadow: 0 4px 24px rgba(0,0,0,.10);
   }
 
@@ -1472,6 +1473,22 @@
     flex-direction: column;
     gap: 10px;
   }
+  /* Botones de guardar / enviar: siempre a la vista, pegados sobre el menú de abajo (Gerente, 13-dic-2026). */
+  .pdf-actions-sticky {
+    position: sticky;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    z-index: 800;
+    padding: 10px 16px !important;
+    box-shadow: 0 -6px 18px rgba(15, 26, 46, .12);
+  }
+  .pdf-actions-sticky .pdf-actions-stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .pdf-actions-sticky .btn-pdf-primary,
+  .pdf-actions-sticky .btn-pdf-whatsapp { padding: 8px 6px; font-size: 13px; min-height: 48px; letter-spacing: 0; gap: 6px; line-height: 1.15; }
+  .pdf-actions-extra { padding: 4px 24px 16px; background: var(--bg); }
   .btn-pdf-primary {
     width: 100%;
     padding: 14px;
@@ -3027,7 +3044,7 @@ document.documentElement.classList.add('license-checking');
     <div id="license-gate-loading" class="license-gate-panel is-visible">
       <div class="license-gate-loading-spinner" aria-hidden="true"></div>
       <p id="license-gate-loading-text" class="license-gate-sub" data-i18n="license_gate.loading">Activando su prueba de 7 días…</p>
-      <p class="license-gate-manual-link"><span data-i18n="license_gate.have_code">¿Ya tiene un código Pro o PYME?</span> <a href="#" id="license-show-manual-loading" data-i18n="license_gate.enter_code">Ingréselo aquí</a></p>
+      <p class="license-gate-manual-link"><span data-i18n="license_gate.have_code">¿Ya tiene un código Técnico, PYME o White Label?</span> <a href="#" id="license-show-manual-loading" data-i18n="license_gate.enter_code">Ingréselo aquí</a></p>
       <button type="button" id="license-loading-continue" class="license-gate-btn license-gate-loading-continue" hidden data-i18n="license_gate.btn_continue_trial">Continuar con prueba gratis</button>
     </div>
     <div id="license-gate-expired" class="license-gate-panel">
@@ -3039,7 +3056,7 @@ document.documentElement.classList.add('license-checking');
         <a id="license-btn-pyme" class="license-gate-btn-pyme" href="https://arpatechnologyglobal.com/" target="_blank" rel="noopener" data-i18n="license_gate.btn_pyme">Comprar plan PYME</a>
       </div>
       <a id="license-btn-whatsapp" class="license-gate-btn-link" href="https://wa.me/573016092542" target="_blank" rel="noopener" data-i18n="license_gate.btn_whatsapp">¿Dudas? Escríbenos por WhatsApp</a>
-      <p class="license-gate-manual-link"><span data-i18n="license_gate.have_code">¿Ya tiene un código Pro o PYME?</span> <a href="#" id="license-show-manual" data-i18n="license_gate.enter_code">Ingréselo aquí</a></p>
+      <p class="license-gate-manual-link"><span data-i18n="license_gate.have_code">¿Ya tiene un código Técnico, PYME o White Label?</span> <a href="#" id="license-show-manual" data-i18n="license_gate.enter_code">Ingréselo aquí</a></p>
     </div>
     <div id="license-gate-activate" class="license-gate-panel">
       <p id="license-gate-sub" class="license-gate-sub" data-i18n="license_gate.subtitle">Ingrese su código de licencia para activar la plataforma.</p>
@@ -3897,7 +3914,7 @@ document.documentElement.classList.add('license-checking');
   </div>
 
   <!-- BOTÓN GUARDAR PDF -->
-  <div id="pdf-actions-formato" style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
+  <div id="pdf-actions-formato" class="pdf-actions-sticky" style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
     <div class="pdf-actions-stack">
       <button type="button" class="btn-pdf-primary" onclick="guardarPDFYHistorial()" data-i18n="pdf.btn.guardar_formato">
         📄 Guardar como PDF
@@ -3907,7 +3924,7 @@ document.documentElement.classList.add('license-checking');
       </button>
     </div>
   </div>
-  <div id="pdf-actions-cot" hidden style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
+  <div id="pdf-actions-cot" class="pdf-actions-sticky" hidden style="padding: 16px 24px; background: var(--bg); border-top: 1px solid var(--border);">
     <div class="pdf-actions-stack">
       <button type="button" class="btn-pdf-primary" onclick="guardarCotPDF()" data-i18n="pdf.btn.guardar_cot">
         📄 Guardar como PDF
@@ -3915,12 +3932,14 @@ document.documentElement.classList.add('license-checking');
       <button type="button" class="btn-pdf-whatsapp" onclick="guardarCotPDFYWhatsApp()" data-i18n="pdf.btn.whatsapp_cot">
         📲 Enviar por WhatsApp
       </button>
-      <button type="button" class="btn-pdf-whatsapp"
-              onclick="exportarACuentaCobro()"
-              style="background:#1a4a2a;">
-        🧾 Generar Cuenta de Cobro
-      </button>
     </div>
+  </div>
+  <div id="pdf-actions-cot-extra" class="pdf-actions-extra" hidden>
+    <button type="button" class="btn-pdf-whatsapp"
+            onclick="exportarACuentaCobro()"
+            style="background:#1a4a2a;">
+      🧾 Generar Cuenta de Cobro
+    </button>
   </div>
 
   <footer class="suite-footer" id="suite-footer" data-i18n-aria-label="footer.aria" aria-label="Pie de página">
