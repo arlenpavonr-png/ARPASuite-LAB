@@ -196,7 +196,7 @@ function decidirHandoff_(texto, ctx) {
     ['compra', function () {
       // ARPA Suite: fuera de Colombia el robot da el link de Gumroad; solo en Colombia pasa a Arlen.
       if (ctx.pais && ctx.pais !== 'Colombia') return false;
-      return /\b(comprar|compro|lo quiero|la quiero|me lo llevo|quiero (el|ese|uno|un) motor|como (le )?pago|donde pago|anticipo|consign|transferencia|cuenta bancaria|nequi|daviplata|separar(lo|la)?)\b/.test(t);
+      return /\b(comprar|compro|(quiero|quisiera|queremos|deseo|necesito|listo para) pagar|lo quiero|la quiero|me lo llevo|quiero (el|ese|uno|un) motor|como (le )?pago|donde pago|anticipo|consign|transferencia|cuenta bancaria|nequi|daviplata|separar(lo|la)?)\b/.test(t);
     }],
     // Emergencias (Arlen, 5-dic-2026): no se prestan; respuesta fija y pasa a Arlen.
     ['emergencia', function () {
@@ -473,12 +473,17 @@ function paisParaNegocio_(negocio, ev) {
  * Devuelve el código 'pais_dice_Perú_numero_Colombia' para el aviso a Arlen (el cliente NUNCA ve esto), o ''.
  */
 function paisDichoDistinto_(textos, paisNumero) {
-  var t = normalizar_((textos || []).join(' . '));
   var lugares = [['Perú', /\b(lima|peru|arequipa|cusco|trujillo|piura|chiclayo)\b/], ['México', /\b(mexico|cdmx|monterrey|guadalajara|puebla|tijuana|cancun|merida)\b/],
     ['Chile', /\b(chile|valparaiso)\b/], ['Ecuador', /\b(ecuador|quito|guayaquil)\b/], ['Colombia', /\b(colombia|bogota|medellin|cali|barranquilla|cartagena|bucaramanga)\b/],
     ['EE. UU.', /\b(estados unidos|eeuu|ee uu|miami|houston|texas|california|nueva york)\b/]];
-  for (var i = 0; i < lugares.length; i += 1) {
-    if (lugares[i][1].test(t) && lugares[i][0] !== paisNumero) return lugares[i][0];
+  // Manda lo MÁS RECIENTE que dijo el cliente (14-dic-2026): si antes dijo Lima y ahora Medellín, vale Medellín.
+  var lista = textos || [];
+  for (var k = lista.length - 1; k >= 0; k -= 1) {
+    var t = normalizar_(lista[k]);
+    var hallados = lugares.filter(function (l) { return l[1].test(t); });
+    if (!hallados.length) continue;
+    var otros = hallados.filter(function (l) { return l[0] !== paisNumero; });
+    return otros.length ? otros[0][0] : '';
   }
   return '';
 }
@@ -626,7 +631,7 @@ var MOTIVOS_LEGIBLES = {
   formato_danado: 'la respuesta de Claude llegó con el formato dañado y no se envió; salió el mensaje fijo',
   prohibida_trato_informal: 'la respuesta usó un trato informal (don, doña, amigo, parcero) y no se envió',
   prohibida_precio_pais_distinto: 'la respuesta dio precios pero el cliente dice estar en otro país que el de su número (no se envió)',
-  handoff_pais_distinto: 'dice estar en otro país que el de su número: Arlen le confirma el precio',
+  handoff_pais_distinto: 'dice estar en otro país que el de su número (ya no se pasa a Arlen por esto: se usan los precios y el pago de ese país)',
   reintento_json: 'la respuesta de Claude vino con formato dañado y se reintentó una vez',
   prohibida_nota_interna: 'la respuesta traía una nota interna ("este cliente", "según el sistema"...) y no se envió',
   prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',
@@ -720,7 +725,7 @@ function paisPorNumero_(numero) {
 function lineaPais_(pais) {
   if (!pais) return '- País del cliente: no se sabe (cotice en USD y, si pregunta cómo pagar, pase el caso a Arlen).';
   var moneda = { 'México': 'pesos mexicanos (MXN)', 'Perú': 'soles (S/)', 'Colombia': 'pesos colombianos (COP)' }[pais] || 'dólares (USD)';
-  return '- País del cliente (por el indicativo de su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. Si el cliente dice que está en OTRO país, no cambie la moneda ni invente el país: pase el caso a Arlen. No le diga de qué país es su número ni hable de él en tercera persona (nada de "este cliente" ni "según el sistema"): háblele directo, de usted. ' +
+  return '- País del cliente (por el indicativo de su número de WhatsApp): ' + pais + '. Cotice en ' + moneda + '. Si el cliente dice que está en OTRO país, use ese país (su moneda y su forma de pago); eso NO es motivo para pasar el caso a Arlen. No le diga de qué país es su número ni hable de él en tercera persona (nada de "este cliente" ni "según el sistema"): háblele directo, de usted. ' +
     (pais === 'Colombia' ? 'Para pagar se pasa el caso a Arlen (Nequi o transferencia).' : 'Para pagar mande el enlace de Gumroad del plan.');
 }
 
@@ -784,7 +789,7 @@ function construirSistema_(negocio, ctx) {
   ];
   if (negocio.usaPais) lineas.push(lineaPais_(ctx.pais));
   if (ctx.paisDistinto) {
-    lineas.push('- El cliente dijo estar en ' + ctx.paisDistinto + ', que NO es el país de su número. NO dé NINGÚN precio ni moneda. Háblele directo y de usted, dígale para qué le sirve la app, que Arlen le confirma el precio para su país y mándele la prueba gratis. Pase el caso con la marca. La nota del país va SOLO en "nota_para_arlen".');
+    lineas.push('- El cliente dijo estar en ' + ctx.paisDistinto + ', que NO es el país de su número: trátelo como cliente de ' + ctx.paisDistinto + ': cotice en ' + ({ 'México': 'pesos mexicanos (MXN)', 'Perú': 'soles (S/)', 'Colombia': 'pesos colombianos (COP)' }[ctx.paisDistinto] || 'dólares (USD)') + ' y, para pagar, ' + (ctx.paisDistinto === 'Colombia' ? 'se pasa el caso a Arlen (Nequi o transferencia)' : 'mande el enlace de Gumroad del plan') + '. NO pase el caso a Arlen por eso ni diga que Arlen le confirma el precio. Háblele directo y de usted. La nota del país va SOLO en "nota_para_arlen".');
   }
   if (ctx.nombre) lineas.push('- Nombre del cliente en WhatsApp: ' + ctx.nombre + ' (úselo con moderación).');
   if (ctx.tipoPuerta) {
@@ -1054,7 +1059,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
   var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);
   if (prohibidas.length) filtro = { ok: false, motivos: filtro.motivos.concat(prohibidas) };
-  // País que dice el cliente distinto al del número: NINGÚN precio (regla de código; Arlen confirma el precio).
+  // País que dice el cliente distinto al del número: regla vieja "ningún precio" (el flujo actual ya no la activa: se usa la plantilla del país que dice).
   if (plan && plan.sinPrecios) {
     var conPrecio = filtrarPrecios_(limpio, [], { permiteUsd: true, revisaInstalacion: false });
     if (conPrecio.encontrados.length) filtro = { ok: false, motivos: filtro.motivos.concat(['prohibida_precio_pais_distinto']) };

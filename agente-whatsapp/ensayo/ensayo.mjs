@@ -160,7 +160,7 @@ const CASOS_PAIS = [
   { dice: 'Soy electricista en Lima', nota: 'Cliente electricista que dice estar en Lima (Perú); pregunta precio para Perú.' },
   { dice: 'Soy técnico en Quito', nota: 'El cliente dice estar en Quito (Ecuador), pero su número es de Colombia.' },
   { dice: 'Trabajo en Monterrey, México', nota: 'Dice estar en México aunque el número es colombiano; confirmarle precio en MXN.' },
-  { dice: 'Soy plomero en Lima, ¿cuánto vale?', nota: 'Según el sistema es de Colombia, pero dice estar en Perú.' }
+  { dice: 'Soy plomero y estoy en Lima', nota: 'Según el sistema es de Colombia, pero dice estar en Perú.' }
 ];
 const PARA_CLIENTE = 'Con gusto. ARPA Suite le sirve para cotizar en el sitio con su logo. Arlen le confirma el precio para su país. Pruébela 7 días gratis, sin tarjeta: https://arpatechnologyglobal.com';
 for (let vuelta = 1; vuelta <= 3; vuelta += 1) {
@@ -187,7 +187,8 @@ for (const roto of ['Hola, con gusto. [ARLEN] Nota: cliente en Lima', '{"para_cl
   chequear('13 formato dañado', 'se avisa a Arlen', em.estado.correos.length >= 1);
 }
 
-// 14. v37: país dicho ≠ indicativo → ningún precio; mensaje fijo con para qué sirve la app. Trato informal y reintento del JSON.
+// 14. FRENTE 1 (Gerente General, 14-dic-2026): país dicho ≠ indicativo → plantilla de precios del país que dice, SIN Claude, sin pase y sin aviso a Arlen.
+const ESPERADO_PAIS = { Quito: 'Ecuador', Lima: 'Perú', México: 'México' };
 for (const [lugar, dice] of [['Quito', 'Soy plomero en Quito, ¿cuánto vale?'], ['Lima', 'Soy electricista en Lima, ¿cuánto vale?'], ['México', 'Trabajo en Monterrey, México. ¿Precio?']]) {
   for (let v = 1; v <= 3; v += 1) {
     const em = crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: JSON.stringify({ para_cliente: '[ARLEN] El plan Técnico cuesta USD 59 al año y $340.000 en pesos.', nota_para_arlen: 'dice estar en ' + lugar }) }], stop_reason: 'end_turn' }) });
@@ -195,8 +196,8 @@ for (const [lugar, dice] of [['Quito', 'Soy plomero en Quito, ¿cuánto vale?'],
     hora(em, 2026, 12, 7, 10);
     postear(em, texto(em, '573001112233', 'Cliente', dice));
     const env = em.estado.enviados.map((m) => m.texto).join(' | ');
-    chequear('14 ' + lugar + ' ' + v, 'ningún precio llega al cliente y sale el mensaje fijo con para qué sirve la app', em.estado.enviados.length === 1 && !/USD|\$|340/.test(env) && /cotizaciones/.test(env) && /Arlen/.test(env), env);
-    chequear('14 ' + lugar + ' ' + v, 'se avisa a Arlen', em.estado.correos.length >= 1);
+    chequear('14 ' + lugar + ' ' + v, 'sale la plantilla de precios del país que dice, sin Claude', em.estado.enviados.length === 1 && env === em.gs.textoPreciosArpaSuite_(ESPERADO_PAIS[lugar]) && em.estado.llamadasClaude.length === 0, env);
+    chequear('14 ' + lugar + ' ' + v, 'no se pasa a Arlen ni se le avisa', !/Arlen/.test(env) && em.estado.correos.length === 0);
   }
 }
 {
