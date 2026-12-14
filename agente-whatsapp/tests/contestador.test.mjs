@@ -778,7 +778,10 @@ test('ARPA Suite ronda 4: "ya pagué" sin disculpas, tono natural y país distin
   assert.match(c, /NO se disculpe ni diga "disculpe la molestia"/);
   assert.match(c, /NO agradezca cada respuesta/);
   assert.match(c, /OTRO país \(por ejemplo "soy electricista en Lima"\)/);
-  assert.match(c, /pase el caso con la marca/);
+  // 14-dic (FRENTE 1): ya no se pasa a Arlen ni se dice que Arlen confirma el precio por decir otro país.
+  assert.match(c, /Trátelo como cliente de ese país: precio en su moneda y pago según su país/);
+  assert.match(c, /NO diga que Arlen le confirma el precio ni pase el caso por eso/);
+  assert.doesNotMatch(c, /que Arlen le confirma el precio para su país/);
   assert.match(gs.lineaPais_('Colombia'), /OTRO país/);
 });
 

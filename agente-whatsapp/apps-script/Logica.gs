@@ -631,7 +631,7 @@ var MOTIVOS_LEGIBLES = {
   formato_danado: 'la respuesta de Claude llegó con el formato dañado y no se envió; salió el mensaje fijo',
   prohibida_trato_informal: 'la respuesta usó un trato informal (don, doña, amigo, parcero) y no se envió',
   prohibida_precio_pais_distinto: 'la respuesta dio precios pero el cliente dice estar en otro país que el de su número (no se envió)',
-  handoff_pais_distinto: 'dice estar en otro país que el de su número: Arlen le confirma el precio',
+  handoff_pais_distinto: 'dice estar en otro país que el de su número (ya no se pasa a Arlen por esto: se usan los precios y el pago de ese país)',
   reintento_json: 'la respuesta de Claude vino con formato dañado y se reintentó una vez',
   prohibida_nota_interna: 'la respuesta traía una nota interna ("este cliente", "según el sistema"...) y no se envió',
   prohibida_link_pago: 'la respuesta afirmaba que la app tiene link de pago (no se envió)',
@@ -1059,7 +1059,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });
   var prohibidas = palabrasProhibidasEn_(limpio, negocio.palabrasProhibidas);
   if (prohibidas.length) filtro = { ok: false, motivos: filtro.motivos.concat(prohibidas) };
-  // País que dice el cliente distinto al del número: NINGÚN precio (regla de código; Arlen confirma el precio).
+  // País que dice el cliente distinto al del número: regla vieja "ningún precio" (el flujo actual ya no la activa: se usa la plantilla del país que dice).
   if (plan && plan.sinPrecios) {
     var conPrecio = filtrarPrecios_(limpio, [], { permiteUsd: true, revisaInstalacion: false });
     if (conPrecio.encontrados.length) filtro = { ok: false, motivos: filtro.motivos.concat(['prohibida_precio_pais_distinto']) };
