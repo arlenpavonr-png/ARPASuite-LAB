@@ -196,13 +196,19 @@ function procesarEvento_(ev, config, ahoraMs) {
   var paisNum = paisParaNegocio_(negocio, ev);
   var paisDicho = negocio.usaPais
     ? paisDichoDistinto_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']), paisNum) : '';
-  // Si dice estar en otro país, la plantilla de precios no va: sigue el camino de "sin precios" y Arlen confirma.
-  if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
-  // Persona, IVA, crédito, precios...: respuesta fija, sin Claude (Gerente General, 4-dic-2026).
+  // Gerente General, 14-dic-2026: si dice estar en otro país NO se pasa a Arlen ni se niegan los precios: se usa el país que dice
+  // (plantilla de precios y forma de pago de ese país). Pase a Arlen solo si quiere pagar en Colombia, pide factura, tiene un problema o pide una persona.
+  var paisEf = paisDicho || paisNum;
+  if (paisDicho) {
+    var hPais = decidirHandoff_(ev.texto, { tieneFotos: historial.some(function (f) { return f.rol === 'cliente' && f.tipo === 'image'; }), reglas: negocio.reglasHandoff, pais: paisEf });
+    plan.handoff = hPais.pasar ? hPais.motivo : '';
+    plan.motivo = hPais.pasar ? 'handoff_' + hPais.motivo : 'normal';
+  }
+  // Persona, IVA, crédito, precios...: respuesta fija, sin Claude (Gerente General, 4-dic-2026). Precios: plantilla del país que corresponde.
   // PayPal en Colombia: no hay respuesta fija (lo coordina Arlen).
-  if (plan.handoff === 'paypal' && paisNum === 'Colombia') plan.handoff = '';
+  if (plan.handoff === 'paypal' && paisEf === 'Colombia') plan.handoff = '';
   var yaPagoCli = plan.handoff === 'devolucion' && clienteYaPago_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || '']));
-  var fija = respuestaFija_(negocio, plan.handoff, paisNum, { yaPago: yaPagoCli, plan: planMencionado_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || ''])) });
+  var fija = respuestaFija_(negocio, plan.handoff, paisEf, { yaPago: yaPagoCli, plan: planMencionado_(vigente.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }).concat([ev.texto || ''])) });
   // Pide una persona y Arlen ya tiene el caso: un solo aviso (la pausa del chat sí se aplica).
   if (fija && (plan.handoff === 'persona' || plan.handoff === 'devolucion') && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) {
@@ -226,11 +232,6 @@ function procesarEvento_(ev, config, ahoraMs) {
     }
     avisarArlen_(config, negocio, ev, plan.motivo + ',' + cupo.motivo, vigente, fijo, null, false);
     return plan;
-  }
-  // País que dice el cliente distinto al de su número: sin precios (regla de código) y se pasa a Arlen.
-  if (paisDicho) {
-    plan.sinPrecios = true;
-    if (!plan.handoff) { plan.handoff = 'pais_distinto'; plan.motivo = 'handoff_pais_distinto'; }
   }
   // Saludo inicial: solo bienvenida, prueba gratis y la pregunta del oficio; nunca "le paso su caso".
   var saludo = !plan.handoff && esSaludoInicial_(ev.texto, vigente);

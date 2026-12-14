@@ -67,16 +67,16 @@ function responderPrueba(token, historial, clave, telPrueba) {
   if (plan.handoff === 'molesto' || historial.some(function (f) { return f.rol === 'cliente' && decidirHandoff_(f.texto, { reglas: negocio.reglasHandoff, pais: pais }).motivo === 'molesto'; })) plan.molesto = true;
   var paisDicho = negocio.usaPais
     ? paisDichoDistinto_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }), pais) : '';
-  if (plan.handoff === 'precios' && paisDicho) plan.handoff = '';
-  if (plan.handoff === 'paypal' && pais === 'Colombia') plan.handoff = '';
+  var paisEf = paisDicho || pais;
+  if (paisDicho) {
+    var hPais = decidirHandoff_(ultimo.texto, { tieneFotos: tieneFotos, reglas: negocio.reglasHandoff, pais: paisEf });
+    plan.handoff = hPais.pasar ? hPais.motivo : '';
+  }
+  if (plan.handoff === 'paypal' && paisEf === 'Colombia') plan.handoff = '';
   var yaPagoCli = plan.handoff === 'devolucion' && clienteYaPago_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }));
-  var fija = respuestaFija_(negocio, plan.handoff, pais, { yaPago: yaPagoCli, plan: planMencionado_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; })) });
+  var fija = respuestaFija_(negocio, plan.handoff, paisEf, { yaPago: yaPagoCli, plan: planMencionado_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; })) });
   if (fija && (plan.handoff === 'persona' || plan.handoff === 'devolucion') && yaPasado && negocio.usaPais) fija = 'Entendido: Arlen ya tiene su caso y le responde lo antes posible.';
   if (fija) return { texto: fija, nota: (negocio.sinAvisoFija || []).indexOf(plan.handoff) !== -1 || yaPasado ? 'Respuesta fija. No avisa a Arlen.' : 'Respuesta fija. A Arlen le llegaría el aviso para que tome el caso.' };
-  if (paisDicho) {
-    plan.sinPrecios = true;
-    if (!plan.handoff) plan.handoff = 'pais_distinto';
-  }
   var saludo = !plan.handoff && esSaludoInicial_(ultimo.texto, historial.slice(0, -1));
   if (saludo) plan.sinHandoff = true;
   var sistema = construirSistema_(negocio, {
@@ -89,7 +89,7 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var revision = resp.revision;
   var notas = [];
   if (resp.reintento) notas.push('La respuesta de Claude vino con formato dañado y se reintentó una vez.');
-  if (paisDicho) notas.push('El cliente dice estar en ' + paisDicho + ' (su número es de ' + (pais || 'país desconocido') + '): no se dan precios; Arlen los confirma.');
+  if (paisDicho) notas.push('El cliente dice estar en ' + paisDicho + ' (su número es de ' + (pais || 'país desconocido') + '): se le dan los precios y la forma de pago de ese país, sin pasar a Arlen.');
   if (revision.bloqueada) notas.push('El filtro frenó un precio no permitido; se envió el mensaje de respaldo.');
   if (revision.handoff) notas.push('A Arlen le llegaría un correo para que tome el caso.');
   if (revision.nota) notas.push('Nota para Arlen (el cliente NO la ve): ' + revision.nota);

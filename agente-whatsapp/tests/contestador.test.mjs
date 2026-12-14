@@ -974,7 +974,11 @@ test('"#arpasuite" / "#automatismos": solo en el número de prueba y solo desde 
   dice('#arpasuite');
   assert.equal(ent.estado.llamadasClaude.length, 1, 'la orden no va a Claude');
   assert.ok(JSON.stringify(ent.estado).includes('Asistente ARPA Suite (el país sale de su número)'));
+  // 14-dic: preguntar el precio diciendo otro país ya no pasa por Claude: plantilla fija del país que dice (USD para Ecuador), sin pase a Arlen.
   dice('Soy plomero en Quito, Ecuador, ¿cuánto vale?');
+  assert.equal(ent.estado.llamadasClaude.length, 1, 'el precio es plantilla fija: no llama a Claude');
+  assert.ok(JSON.stringify(ent.estado).includes('83 USD'));
+  dice('Soy plomero en Quito, Ecuador');
   assert.equal(ent.estado.llamadasClaude.length, 2);
   assert.ok(sistemaDe(1).includes('Asistente ARPA Suite'));
   // Ronda 4 (6-dic): el país sale SIEMPRE del indicativo del número real (+57 = Colombia), nunca de una prueba anterior.
@@ -984,7 +988,7 @@ test('"#arpasuite" / "#automatismos": solo en el número de prueba y solo desde 
   assert.ok(!JSON.stringify(ent.estado.llamadasClaude[1].body.messages).includes('puerta corrediza'), 'cada negocio tiene su historial');
   // Una propiedad vieja con país guardado ("arpasuite|México") ya no cambia el país.
   ent.estado.props.MODO_PRUEBA = 'arpasuite|México';
-  dice('Hola otra vez, ¿cuánto vale?');
+  dice('Hola otra vez, ¿qué tal?');
   assert.ok(sistemaDe(2).includes('Colombia') && !sistemaDe(2).includes('pesos mexicanos'));
   // Otro cliente que escribe al mismo número NO cambia de negocio.
   ent.estado.reloj += 60000;
@@ -1472,4 +1476,115 @@ test('v47: cambio de celular = texto fijo sin aviso (con plan conocido y sin él
   assert.equal(gs.planMencionado_(['hola']), null);
   assert.ok(gs.textoPreciosArpaSuite_('México').split('\n')[1].startsWith('Técnico Independiente (1 persona):'));
   assert.equal(gs.textoPreciosArpaSuite_('México').split('\n').length, 4);
+});
+
+/* ---------- FRENTE 1 (Gerente General, 14-dic-2026): país dicho distinto al del número ---------- */
+
+function entornoPais_(sim, sistemaClaude) {
+  const claude = (body) => {
+    const ctx = body.system.map((b) => b.text).join('\n');
+    const t = /Este mensaje SÍ se pasa a Arlen/.test(ctx)
+      ? '[ARLEN] Perfecto. Le paso su caso a Arlen, que le responde lo antes posible.'
+      : 'Con gusto. Cuénteme, ¿a qué oficio se dedica?';
+    return { content: [{ type: 'text', text: J(t) }], stop_reason: 'end_turn' };
+  };
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2026, 11, 14, 16);
+  const cli = '573001112233';
+  const enviar = (t) => { ent.estado.reloj += 60000; sim.postear(ent, sim.texto(ent, cli, 'Cliente', t)); };
+  const alCliente = () => ent.estado.enviados.filter((m) => m.to === cli).map((m) => m.texto);
+  const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').length;
+  return { ent, enviar, alCliente, avisos };
+}
+
+test('FRENTE 1: +57 que dice "estoy en Perú" y pregunta precio → soles, sin pase a Arlen ni aviso', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const { ent, enviar, alCliente, avisos } = entornoPais_(sim);
+  enviar('Estoy en Perú, ¿cuánto cuesta?');
+  assert.equal(ent.estado.llamadasClaude.length, 0, 'plantilla fija, sin Claude');
+  const r = alCliente()[0];
+  assert.equal(r, gs.textoPreciosArpaSuite_('Perú'));
+  assert.ok(/S\/ 307/.test(r) && /S\/ 703/.test(r) && /S\/ 1,232/.test(r));
+  assert.ok(!/Arlen|\$340\.000|USD/.test(r));
+  assert.equal(avisos(), 0);
+  // En dos mensajes: primero dice el país (sin pedir precio) y luego pregunta.
+  const b = entornoPais_(sim);
+  b.enviar('Soy electricista en Lima');
+  assert.ok(!/Le paso su caso a Arlen/.test(b.alCliente()[0]), b.alCliente()[0]);
+  assert.equal(b.avisos(), 0, 'decir el país no avisa a Arlen');
+  b.enviar('¿Cuánto vale?');
+  assert.equal(b.alCliente()[1], gs.textoPreciosArpaSuite_('Perú'));
+  assert.equal(b.avisos(), 0);
+  // Y lo que Claude recibe para hablar con él: soles y Gumroad, sin "pase el caso a Arlen" por el país.
+  const sis = JSON.stringify(b.ent.estado.llamadasClaude[0].body.system);
+  assert.ok(/soles/.test(sis) && /Gumroad/.test(sis) && /NO pase el caso a Arlen por eso/.test(sis));
+  assert.ok(!/NO dé NINGÚN precio/.test(sis));
+});
+
+test('FRENTE 1: +57 que dice "México" y pregunta precio → pesos MXN, sin pase; otros países → USD; Colombia → COP', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const a = entornoPais_(sim);
+  a.enviar('Trabajo en Monterrey, México. ¿Cuánto cuestan los planes?');
+  assert.equal(a.alCliente()[0], gs.textoPreciosArpaSuite_('México'));
+  assert.ok(/\$1,535 MXN/.test(a.alCliente()[0]) && /\$3,515 MXN/.test(a.alCliente()[0]) && /\$6,160 MXN/.test(a.alCliente()[0]));
+  assert.equal(a.avisos(), 0);
+  assert.equal(a.ent.estado.llamadasClaude.length, 0);
+  const c = entornoPais_(sim);
+  c.enviar('Soy técnico en Santiago, Chile, ¿qué precio tiene?');
+  assert.ok(/83 USD/.test(c.alCliente()[0]) && /190 USD/.test(c.alCliente()[0]) && /333 USD/.test(c.alCliente()[0]));
+  assert.equal(c.avisos(), 0);
+  assert.equal(gs.textoPreciosArpaSuite_('Colombia'), 'Son pagos únicos, sin mensualidades:\nTécnico Independiente (1 persona): $340.000 COP\nPYME (equipos): $779.000 COP\nWhite Label (distribuidores): $1.365.000 COP');
+  // Número de México que dice estar en Colombia → pesos colombianos.
+  const sim2 = entornoPais_(sim);
+  sim.postear(sim2.ent, sim.texto(sim2.ent, '525512345678', 'Cliente', 'Estoy en Medellín, ¿cuánto vale?'));
+  const aMx = sim2.ent.estado.enviados.filter((m) => m.to === '525512345678').map((m) => m.texto);
+  assert.equal(aMx[0], gs.textoPreciosArpaSuite_('Colombia'));
+});
+
+test('FRENTE 1: saludo con historial viejo de otro país → sin la frase "Le paso su caso a Arlen" y sin aviso', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const { ent, enviar, alCliente, avisos } = entornoPais_(sim);
+  enviar('Soy plomero en Quito, Ecuador');
+  enviar('Estoy en Monterrey, México');
+  ent.estado.reloj += 10 * 86400000; // días después
+  enviar('Hola, buenas tardes');
+  for (const t of alCliente()) assert.ok(!/Le paso su caso a Arlen/.test(t), t);
+  assert.equal(avisos(), 0);
+  assert.equal(alCliente().length, 3);
+  // Lo MÁS RECIENTE manda: si ahora dice que está en Medellín (su país), el precio es el de Colombia.
+  enviar('Ahora estoy en Medellín, ¿cuánto cuesta?');
+  assert.equal(alCliente()[3], gs.textoPreciosArpaSuite_('Colombia'));
+  assert.equal(gs.paisDichoDistinto_(['Soy de Lima', 'Ahora estoy en Medellín'], 'Colombia'), '');
+  assert.equal(gs.paisDichoDistinto_(['Estoy en Medellín', 'Me mudé a Lima'], 'Colombia'), 'Perú');
+});
+
+test('FRENTE 1: "quiero pagar" pasa a Arlen UNA vez; el segundo no repite pase ni aviso', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const { ent, enviar, alCliente, avisos } = entornoPais_(sim);
+  enviar('Quiero pagar, ¿cómo hago?');
+  assert.equal(avisos(), 1, 'un solo aviso');
+  assert.ok(/Le paso su caso a Arlen/.test(alCliente()[0]));
+  enviar('Quiero pagar ya mismo');
+  assert.equal(avisos(), 1, 'sin segundo aviso');
+  assert.ok(!/Le paso su caso a Arlen/.test(alCliente()[1]), alCliente()[1]);
+  enviar('Quiero pagar, por favor');
+  assert.equal(avisos(), 1);
+  assert.ok(!/Le paso su caso a Arlen/.test(alCliente()[2]));
+  assert.equal((alCliente().join('\n').match(/Le paso su caso a Arlen/g) || []).length, 1, 'la frase sale una sola vez');
+});
+
+test('FRENTE 1: pagar diciendo que está en Perú → Gumroad (sin pase); pagar diciendo Colombia con número de México → pase', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const a = entornoPais_(sim);
+  a.enviar('Estoy en Lima y quiero pagar');
+  assert.equal(a.avisos(), 0, 'fuera de Colombia no pasa a Arlen: va el enlace de Gumroad');
+  assert.ok(!/Le paso su caso a Arlen/.test(a.alCliente()[0]));
+  const b = entornoPais_(sim);
+  sim.postear(b.ent, sim.texto(b.ent, '525512345678', 'Cliente', 'Estoy en Bogotá y quiero pagar'));
+  assert.equal(b.ent.estado.enviados.filter((m) => m.to === '573003208557').length, 1, 'quiere pagar en Colombia: pasa a Arlen');
+  // Pide una persona o factura sigue pasando aunque diga otro país.
+  const c = entornoPais_(sim);
+  c.enviar('Estoy en Lima, quiero hablar con una persona');
+  assert.equal(c.avisos(), 1);
 });
