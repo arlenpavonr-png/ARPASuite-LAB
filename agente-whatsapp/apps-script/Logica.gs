@@ -900,7 +900,14 @@ function agregarAclaracionUsd_(texto) {
   var frase = con.length === 1
     ? 'En el enlace de pago el valor aparece en dólares (' + con[0][1] + ' USD) y su banco hace la conversión.'
     : 'El valor aparece en dólares (Técnico 83 USD, PYME 190 USD, White Label 333 USD) y su banco hace la conversión.';
-  return t.replace(/\s+$/, '') + '\n' + frase;
+  // Si la respuesta termina en una pregunta (ej. "¿Cuál de los tres planes quiere pagar?"), la aclaración va ANTES de ella.
+  var lineas = t.replace(/\s+$/, '').split('\n');
+  var ult = lineas[lineas.length - 1];
+  if (lineas.length > 1 && /^\s*¿[^?]*\?\s*$/.test(ult)) {
+    lineas.splice(lineas.length - 1, 0, frase);
+    return lineas.join('\n');
+  }
+  return lineas.join('\n') + '\n' + frase;
 }
 
 /** Si "Gumroad" sale en más de una frase, deja solo la primera (los enlaces gumroad.com no cuentan). */
