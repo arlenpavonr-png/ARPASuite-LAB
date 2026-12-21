@@ -199,6 +199,7 @@ function procesarEvento_(ev, config, ahoraMs) {
   // Gerente General, 14-dic-2026: si dice estar en otro país NO se pasa a Arlen ni se niegan los precios: se usa el país que dice
   // (plantilla de precios y forma de pago de ese país). Pase a Arlen solo si quiere pagar en Colombia, pide factura, tiene un problema o pide una persona.
   var paisEf = paisDicho || paisNum;
+  plan.pagoGumroad = !!negocio.usaPais && paisEf !== 'Colombia';
   if (paisDicho) {
     var hPais = decidirHandoff_(ev.texto, { tieneFotos: historial.some(function (f) { return f.rol === 'cliente' && f.tipo === 'image'; }), reglas: negocio.reglasHandoff, pais: paisEf });
     plan.handoff = hPais.pasar ? hPais.motivo : '';

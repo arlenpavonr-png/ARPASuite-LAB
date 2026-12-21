@@ -886,6 +886,23 @@ function yaPreguntoCotizacion_(historial) {
   });
 }
 
+/**
+ * Pago por Gumroad (fuera de Colombia): Gumroad cobra en dólares y el banco convierte (Gerente General, 19-dic-2026, con el sí de Arlen).
+ * Si la respuesta habla de Gumroad y no trae la aclaración, se agrega por código (no depende de que el modelo la escriba):
+ * con enlace de un plan, el valor de ese plan; si no, los tres. Nunca para Colombia (plan.pagoGumroad lo decide el flujo).
+ */
+function agregarAclaracionUsd_(texto) {
+  var t = String(texto || '');
+  if (!/gumroad/i.test(t) || /aparece en d[oó]lares/i.test(t)) return t;
+  var planes = [[typeof GUMROAD_TECNICO === 'string' ? GUMROAD_TECNICO : '', 83], [typeof GUMROAD_PYME === 'string' ? GUMROAD_PYME : '', 190],
+    [typeof GUMROAD_WHITE_LABEL === 'string' ? GUMROAD_WHITE_LABEL : '', 333]];
+  var con = planes.filter(function (p) { return p[0] && t.indexOf(p[0]) !== -1; });
+  var frase = con.length === 1
+    ? 'En el enlace de pago el valor aparece en dólares (' + con[0][1] + ' USD) y su banco hace la conversión.'
+    : 'El valor aparece en dólares (Técnico 83 USD, PYME 190 USD, White Label 333 USD) y su banco hace la conversión.';
+  return t.replace(/\s+$/, '') + '\n' + frase;
+}
+
 /** Si "Gumroad" sale en más de una frase, deja solo la primera (los enlaces gumroad.com no cuentan). */
 function unaVezGumroad_(texto) {
   var frases = String(texto || '').split(/(?<=[.!?])[ \t]+(?=[A-ZÁÉÍÓÚ¿¡])/);
@@ -1054,6 +1071,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   limpio = limpio.replace(/\bSube su logo/g, 'Suba su logo').replace(/\bsube su logo/g, 'suba su logo');
   // "Gumroad" una sola vez por respuesta.
   if (negocio.usaPais) limpio = unaVezGumroad_(limpio);
+  if (negocio.usaPais && plan && plan.pagoGumroad) limpio = agregarAclaracionUsd_(limpio);
   if (negocio.usaPais) limpio = limpio.replace(/Fuera de (Colombia|México|Mexico),?\s*el pago/g, 'El pago');
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });

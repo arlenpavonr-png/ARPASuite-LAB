@@ -1609,3 +1609,54 @@ test('v47 (Gerente, 19-dic): Gumroad en dólares; PYME y White Label "con la mis
     assert.ok(!gs.tieneTuteo_(f), f);
   }
 });
+
+// FRENTE 10 (Gerente, 20-dic-2026): prueba real de Arlen desde un +57. Repite EXACTAMENTE la conversación de 2 pasos.
+// Falló en la @65: el filtro "link de pago" bloqueaba la frase aprobada ("En el enlace de pago el valor aparece en dólares...").
+function entornoLima_(sim, respuestas) {
+  let n = 0;
+  const claude = () => {
+    const t = respuestas[Math.min(n, respuestas.length - 1)];
+    n += 1;
+    return { content: [{ type: 'text', text: J(t) }], stop_reason: 'end_turn' };
+  };
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2026, 11, 21, 2, 22);
+  const cli = '573003208557';
+  const enviar = (t) => { ent.estado.reloj += 20000; sim.postear(ent, sim.texto(ent, cli, 'Arlen', t)); };
+  const alCliente = () => ent.estado.enviados.filter((m) => m.to === cli).map((m) => m.texto);
+  const filas = () => {
+    const libro = Object.values(ent.estado.libros).find((l) => l.getSheetByName && l.getSheetByName('Conversaciones'));
+    return libro ? libro.getSheetByName('Conversaciones').filas : [];
+  };
+  return { ent, enviar, alCliente, filas, llamadas: () => n };
+}
+
+test('FRENTE 10: "Soy técnico en Lima. Quiero pagar" → "El técnico independiente": USD en Gumroad, enlace del Técnico y sin pase a Arlen', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  // Lo que escribió el modelo en la prueba real (hoja de conversaciones, 20-dic 21:22), con la frase aprobada en el paso 2.
+  const paso1 = 'Para Perú, el pago es por Gumroad. Son pagos únicos, sin mensualidades:\nTécnico Independiente: S/ 307\nPYME: S/ 703\nWhite Label: S/ 1,232\n¿Cuál de los tres planes quiere pagar?';
+  const paso2 = 'Perfecto. Este es el enlace del plan Técnico Independiente: https://arpatech.gumroad.com/l/arpa-suite-tecnico\nEn el enlace de pago el valor aparece en dólares (83 USD) y su banco hace la conversión.';
+  const { enviar, alCliente, filas, ent } = entornoLima_(sim, [paso1, paso2]);
+  enviar('#reset');
+  enviar('Soy técnico en Lima. Quiero pagar');
+  const r1 = alCliente().filter((t) => /Gumroad/.test(t))[0] || '';
+  assert.ok(/dólares/.test(r1) && /83 USD/.test(r1) && /190 USD/.test(r1) && /333 USD/.test(r1) && /su banco/.test(r1),
+    'paso 1: aclara que en Gumroad se paga en dólares (83/190/333) y el banco convierte → ' + r1);
+  assert.ok(!/Le paso su caso a Arlen/.test(r1));
+  enviar('El técnico independiente');
+  const r2 = alCliente().filter((t) => /gumroad\.com/.test(t))[0] || '';
+  assert.ok(r2.includes('https://arpatech.gumroad.com/l/arpa-suite-tecnico'), 'paso 2: enlace de Gumroad del Técnico Independiente → ' + alCliente().join(' || '));
+  assert.ok(/83 USD/.test(r2) && /su banco/.test(r2), 'paso 2: USD 83');
+  assert.ok(!/Le paso su caso a Arlen|7 días gratis/.test(r2), 'paso 2: sin pase y sin prueba gratis genérica');
+  const notas = filas().map((f) => String(f[10] || '')).join('|');
+  assert.ok(!/prohibida_link_pago|pasado_a_arlen/.test(notas), 'la nota no marca bloqueo ni pase: ' + notas);
+  assert.equal(ent.estado.enviados.filter((m) => m.to === '573003208557' && /Aviso|avis/i.test(m.texto || '') && !/gumroad/.test(m.texto)).length, 0);
+});
+
+test('FRENTE 10: la frase aprobada del enlace de pago ya no la bloquea el filtro; "la app tiene link de pago" sigue bloqueado', () => {
+  const frase = 'Este es el enlace del plan Técnico Independiente: https://arpatech.gumroad.com/l/arpa-suite-tecnico\nEn el enlace de pago el valor aparece en dólares (83 USD) y su banco hace la conversión.';
+  assert.deepEqual([...gs.palabrasProhibidasEn_(frase, AS.palabrasProhibidas)], []);
+  assert.ok(gs.palabrasProhibidasEn_('Sí, la app trae un link de pago para sus clientes.', AS.palabrasProhibidas).includes('prohibida_link_pago'));
+  assert.ok(gs.palabrasProhibidasEn_('Puede mandar un enlace de pago desde la app.', AS.palabrasProhibidas).includes('prohibida_link_pago'));
+});
