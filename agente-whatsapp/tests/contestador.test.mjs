@@ -869,7 +869,7 @@ test('ARPA Suite v34/v36: Excel y aparatos con respuesta fija sin avisar; el cli
   for (const q of ['¿Puedo usarla en 12 celulares?', '¿Se puede usar en nueve dispositivos?', 'Necesito más de 8 celulares', 'Tengo un computador en la oficina']) {
     assert.notEqual(gs.decidirHandoff_(q, { reglas, pais: 'Perú' }).motivo, 'aparatos', q);
   }
-  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para hasta 4 celulares con la misma licencia. ¿Cuántas personas lo usarían?');
   assert.match(gs.motivoLegible_('handoff_aparatos,respuesta_fija'), /aparatos/);
   const c = gs.cerebroArpaSuite_();
   assert.match(c, /SOLO pase el caso si pide MÁS de 8/);
@@ -1289,7 +1289,7 @@ test('v39: chat de prueba — deduce "ya se pasó a Arlen" del texto de las resp
 });
 
 test('v39: respuesta fija de aparatos (texto exacto del Gerente) y cuándo NO se dispara', () => {
-  assert.equal(AS.respuestasFijas.aparatos, 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  assert.equal(AS.respuestasFijas.aparatos, 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para hasta 4 celulares con la misma licencia. ¿Cuántas personas lo usarían?');
   const h = (t) => gs.decidirHandoff_(t, { reglas: AS.reglasHandoff, pais: 'México' }).motivo;
   assert.equal(h('cuántos celulares puedo usar con cada plan?'), 'aparatos');
   assert.notEqual(h('puedo cambiar de celular y seguir con mi licencia?'), 'aparatos');
@@ -1455,7 +1455,7 @@ test('v45: devolución también por arrepentimiento, cancelar, anular, mi plata;
 
 test('v46: el plan de $340.000 se llama "plan Técnico Independiente" y el texto de aparatos lo usa', () => {
   const AS = gs.NEGOCIOS.arpasuite;
-  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para 4 celulares: 1 del jefe y 3 de los técnicos. ¿Cuántas personas lo usarían?');
+  assert.equal(gs.respuestaFija_(AS, 'aparatos'), 'El plan Técnico Independiente es para 2 celulares: el suyo y uno más. Si son 3 técnicos, el plan PYME sirve para hasta 4 celulares con la misma licencia. ¿Cuántas personas lo usarían?');
   const c = AS.cerebro();
   assert.ok(/siempre "plan Técnico Independiente", nunca "plan Técnico" a secas/.test(c));
   assert.ok(!/el plan Técnico es una|todo lo del plan Técnico,|plan Técnico incluye/.test(c));
@@ -1590,4 +1590,22 @@ test('FRENTE 1: pagar diciendo que está en Perú → Gumroad (sin pase); pagar 
   const c = entornoPais_(sim);
   c.enviar('Estoy en Lima, quiero hablar con una persona');
   assert.equal(c.avisos(), 1);
+});
+
+test('v47 (Gerente, 19-dic): Gumroad en dólares; PYME y White Label "con la misma licencia", sin jefe que controla técnicos', () => {
+  const texto = typeof AS.cerebro === 'function' ? AS.cerebro() : AS.cerebro;
+  assert.ok(texto.length > 1000, 'se encontró el cerebro de ARPA Suite');
+  // Frase exacta de Gumroad (con 83 / 190 / 333) y que solo es para fuera de Colombia.
+  assert.ok(texto.includes('"En el enlace de pago el valor aparece en dólares (83 USD) y su banco hace la conversión."'));
+  assert.ok(/Técnico 83 USD; PYME 190 USD; White Label 333 USD/.test(texto));
+  assert.ok(/Nunca la use con clientes de Colombia/.test(texto));
+  assert.ok(!/No diga en qué moneda cobra Gumroad/.test(texto), 'ya no se prohíbe hablar de la moneda de Gumroad');
+  // Celulares: PYME 4, White Label 8, Técnico 2; nada de "1 del jefe y 3 de los técnicos" ni roles de jefe.
+  assert.ok(/hasta 4 celulares con la misma licencia/.test(texto) && /White Label hasta 8 celulares/.test(texto) && /hasta 2 celulares/.test(texto));
+  assert.doesNotMatch(texto, /1 del jefe|3 de los técnicos|roles de jefe|el jefe y sus técnicos/);
+  // Los tres valores de la frase pasan el filtro de precios y la regla de moneda (ARPA Suite habla en dólares).
+  for (const f of ['En el enlace de pago el valor aparece en dólares (83 USD) y su banco hace la conversión.', 'En el enlace de pago el valor aparece en dólares (190 USD) y su banco hace la conversión.', 'En el enlace de pago el valor aparece en dólares (333 USD) y su banco hace la conversión.']) {
+    assert.equal(gs.filtrarPrecios_(f, AS.preciosPermitidos, opAS).ok, true, f);
+    assert.ok(!gs.tieneTuteo_(f), f);
+  }
 });
