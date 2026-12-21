@@ -68,6 +68,7 @@ function responderPrueba(token, historial, clave, telPrueba) {
   var paisDicho = negocio.usaPais
     ? paisDichoDistinto_(historial.filter(function (f) { return f.rol === 'cliente'; }).map(function (f) { return f.texto; }), pais) : '';
   var paisEf = paisDicho || pais;
+  plan.pagoGumroad = !!negocio.usaPais && paisEf !== 'Colombia';
   if (paisDicho) {
     var hPais = decidirHandoff_(ultimo.texto, { tieneFotos: tieneFotos, reglas: negocio.reglasHandoff, pais: paisEf });
     plan.handoff = hPais.pasar ? hPais.motivo : '';

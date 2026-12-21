@@ -363,7 +363,7 @@ var NEGOCIOS = {
     // Gerente General, 6-dic-2026: la app NO tiene link de pago ni le escribe sola al cliente, ni dice que no funciona sin internet. (Los avisos de próximo mantenimiento SÍ existen.)
     // Si Claude lo afirma, no se envía: va el mensaje fijo.
     respuestaJson: true,
-    palabrasProhibidas: [/\b(don|do\u00f1a|dona|amig[oa]s?|parcer[oa]s?|parce)\b/i, /dice estar en|dice que est[aá] en|(^|\n)cliente (electricista|t[eé]cnico|que)|este cliente|seg[uú]n el sistema|el sistema (dice|indica|detect)|su n[uú]mero (es|parece|tiene)|el indicativo/i, /(^|[.!?\n])(?![^.!?\n]*\b(no|sin|ni|tampoco|nunca)\b)[^.!?\n]*(link|enlace|bot[oó]n) de pago/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
+    palabrasProhibidas: [/\b(don|do\u00f1a|dona|amig[oa]s?|parcer[oa]s?|parce)\b/i, /dice estar en|dice que est[aá] en|(^|\n)cliente (electricista|t[eé]cnico|que)|este cliente|seg[uú]n el sistema|el sistema (dice|indica|detect)|su n[uú]mero (es|parece|tiene)|el indicativo/i, /(^|[.!?\n])(?![^.!?\n]*(\b(no|sin|ni|tampoco|nunca)\b|gumroad|d[oó]lares|\busd\b|su banco|\b(este|siguiente|use|pague|pagar|comprar)\b))[^.!?\n]*(link|enlace|bot[oó]n) de pago(?!\s+el valor aparece)/i, /(escribe|avisa|manda|env[ií]a|mensajea)[^.]{0,25}(solo|sola|autom[aá]ticamente)[^.]{0,30}(al|a su|a sus) cliente/i,
       /(solo|sola|autom[aá]ticamente)[^.]{0,30}(escribe|avisa|manda|env[ií]a)[^.]{0,20}(al|a su|a sus) cliente/i, /(no|sin) (funciona|sirve|trabaja)[^.]{0,30}sin internet|necesita internet (siempre|para todo)/i],
     // Habla en dólares (los demás negocios bloquean cualquier mención de USD).
     permiteUsd: true,
