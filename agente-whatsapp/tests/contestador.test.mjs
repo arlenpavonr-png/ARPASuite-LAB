@@ -1354,7 +1354,8 @@ test('v40: flujo completo Colombia — precio sin Claude ni aviso; comprar pasa 
   assert.equal(avisos(), 1, 'al querer comprar, un aviso');
   assert.ok(/Le paso su caso a Arlen/.test(alCliente()[1]));
   enviar('quiero hablar con una persona');
-  assert.equal(avisos(), 1, 'no hay un segundo aviso');
+  // Arlen, 28-dic-2026: pedir una persona siempre le llega, aunque el caso ya se haya pasado (antes: sin segundo aviso).
+  assert.equal(avisos(), 2, 'pedir una persona avisa aunque ya se haya pasado por compra');
   assert.ok(!/Le paso su caso a Arlen/.test(alCliente()[2]));
   assert.ok(/Arlen ya tiene su caso/.test(alCliente()[2]));
 });
@@ -1685,10 +1686,28 @@ test('28-dic: quiere pagar fuera de Colombia — recibe su enlace y Arlen se ent
   assert.equal(avisos().length, 2, 'el aviso de ya pagué no queda frenado');
 });
 
-test('28-dic: quierePagarFueraDeColombia_ no aplica a Colombia, a preguntas de precio ni a Automatismos', () => {
+test('28-dic: quiere pagar, ya pagó, persona o molesto le llegan a Arlen aunque el caso ya se haya pasado días antes', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const casos = [['573001112233', 'quiero comprar, cómo pago'], ['5215512345678', 'ya pagué']];
+  const despues = [['esto es una estafa, nadie me responde', /molesto/], ['quiero hablar con una persona', /persona/], ['ya pagué por nequi', /ya pagó/]];
+  for (const [cli, primero] of casos) for (const [seg, motivo] of despues) {
+    const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: J('[ARLEN] Le paso su caso a Arlen.') }], stop_reason: 'end_turn' }) }),
+      { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+    const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').map((m) => m.texto);
+    ent.estado.reloj = Date.UTC(2027, 0, 4, 16);
+    sim.postear(ent, sim.texto(ent, cli, 'C', primero));
+    assert.equal(avisos().length, 1, primero);
+    ent.estado.reloj += 2 * 86400000;
+    sim.postear(ent, sim.texto(ent, cli, 'C', seg));
+    assert.equal(avisos().length, 2, primero + ' → ' + seg);
+    assert.ok(motivo.test(avisos()[1]), avisos()[1]);
+  }
+});
+
+test('28-dic: casoImportante_ no avisa por preguntar el precio ni aplica a Automatismos', () => {
   const AS = gs.NEGOCIOS.arpasuite;
-  assert.equal(gs.quierePagarFueraDeColombia_(AS, 'quiero pagar', 'Perú'), true);
-  assert.equal(gs.quierePagarFueraDeColombia_(AS, 'quiero pagar', 'Colombia'), false);
-  assert.equal(gs.quierePagarFueraDeColombia_(AS, 'cuánto cuesta', 'México'), false);
-  assert.equal(gs.quierePagarFueraDeColombia_(gs.NEGOCIOS.automatismos, 'quiero pagar', ''), false);
+  assert.equal(gs.casoImportante_(AS, '', 'quiero pagar', 'Perú'), 'compra');
+  assert.equal(gs.casoImportante_(AS, 'precios', 'cuánto cuesta', 'México'), '');
+  assert.equal(gs.casoImportante_(AS, '', 'soy electricista en Lima', 'Perú'), '');
+  assert.equal(gs.casoImportante_(gs.NEGOCIOS.automatismos, 'compra', 'quiero pagar', ''), '');
 });

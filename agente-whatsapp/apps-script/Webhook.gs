@@ -219,7 +219,7 @@ function procesarEvento_(ev, config, ahoraMs) {
     if (avisaFija) {
       avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
     }
-    if (!avisaFija) avisarSiQuierePagar_(config, negocio, ev, paisEf, vigente, fija, hoja, ahoraMs);
+    avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, fija, avisaFija);
     pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
     return plan;
   }
@@ -255,9 +255,8 @@ function procesarEvento_(ev, config, ahoraMs) {
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
     avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
-  } else {
-    avisarSiQuierePagar_(config, negocio, ev, paisEf, vigente, revision.enviar, hoja, ahoraMs);
   }
+  avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, revision.enviar, !!revision.handoff);
   pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
   return plan;
 }
@@ -269,15 +268,19 @@ function marcaEmergencia_(config, ev, texto) {
 }
 
 /**
- * Quiere pagar fuera de Colombia (Arlen, 28-dic-2026): el cliente recibe su respuesta normal (enlace de Gumroad) y ADEMÁS
- * Arlen se entera, una sola vez por conversación. No cambia lo que lee el cliente ni calla al robot, y usa su propia
- * marca para no frenar el aviso de "ya pagué", que puede llegar minutos después.
+ * Casos que SIEMPRE le llegan a Arlen (Arlen, 28-dic-2026): quiere pagar (en cualquier país), ya pagó, pide una persona o
+ * está molesto. Aunque el caso ya se le haya pasado antes: un aviso por motivo cada AVISO_HANDOFF_HORAS. Solo avisa a
+ * Arlen: no cambia lo que lee el cliente. yaAvisado = este mismo mensaje ya generó el aviso normal.
  */
-function avisarSiQuierePagar_(config, negocio, ev, pais, historial, respuesta, hoja, ahoraMs) {
-  if (!quierePagarFueraDeColombia_(negocio, ev.texto, pais)) return;
-  if (historial.some(function (f) { return String(f.nota || '').indexOf(MARCA_QUIERE_PAGAR) !== -1; })) return;
-  guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'aviso', 'Aviso a Arlen: el cliente quiere pagar.', '', MARCA_QUIERE_PAGAR, ahoraMs + 1);
-  avisarArlen_(config, negocio, ev, 'handoff_compra', historial, respuesta, null, false, '', 'aviso_pago_');
+function avisarCasoImportante_(config, negocio, ev, plan, pais, historial, respuesta, yaAvisado) {
+  var motivo = casoImportante_(negocio, plan.handoff, ev.texto, pais);
+  if (!motivo) return;
+  var prefijo = 'aviso_' + motivo + '_';
+  if (yaAvisado) {
+    CacheService.getScriptCache().put(prefijo + negocio.clave + '_' + ev.cliente, '1', CONTESTADOR_DEFAULTS.AVISO_HANDOFF_HORAS * 3600);
+    return;
+  }
+  avisarArlen_(config, negocio, ev, 'handoff_' + motivo, historial, respuesta, null, false, '', prefijo);
 }
 
 /** El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026). */
