@@ -1581,7 +1581,8 @@ test('FRENTE 1: pagar diciendo que está en Perú → Gumroad (sin pase); pagar 
   const sim = await import('../ensayo/simulador.mjs');
   const a = entornoPais_(sim);
   a.enviar('Estoy en Lima y quiero pagar');
-  assert.equal(a.avisos(), 0, 'fuera de Colombia no pasa a Arlen: va el enlace de Gumroad');
+  // Arlen, 28-dic-2026: el cliente recibe lo mismo (sin pase), pero Arlen se entera de que quiere pagar (antes: 0 avisos).
+  assert.equal(a.avisos(), 1, 'fuera de Colombia va el enlace de Gumroad y Arlen recibe un aviso');
   assert.ok(!/Le paso su caso a Arlen/.test(a.alCliente()[0]));
   const b = entornoPais_(sim);
   sim.postear(b.ent, sim.texto(b.ent, '525512345678', 'Cliente', 'Estoy en Bogotá y quiero pagar'));
@@ -1659,4 +1660,35 @@ test('FRENTE 10: la frase aprobada del enlace de pago ya no la bloquea el filtro
   assert.deepEqual([...gs.palabrasProhibidasEn_(frase, AS.palabrasProhibidas)], []);
   assert.ok(gs.palabrasProhibidasEn_('Sí, la app trae un link de pago para sus clientes.', AS.palabrasProhibidas).includes('prohibida_link_pago'));
   assert.ok(gs.palabrasProhibidasEn_('Puede mandar un enlace de pago desde la app.', AS.palabrasProhibidas).includes('prohibida_link_pago'));
+});
+
+test('28-dic: quiere pagar fuera de Colombia — recibe su enlace y Arlen se entera una sola vez; "ya pagué" avisa aparte', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  let resp = J('Para México, el pago es por Gumroad. Use este enlace: https://arpatech.gumroad.com/l/arpa-suite-tecnico');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: resp }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2027, 0, 4, 16);
+  const cli = '5215512345678';
+  const enviar = (t) => { ent.estado.reloj += 60000; sim.postear(ent, sim.texto(ent, cli, 'Cliente', t)); };
+  const alCliente = () => ent.estado.enviados.filter((m) => m.to === cli).map((m) => m.texto);
+  const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').map((m) => m.texto);
+  enviar('cuánto cuesta');
+  assert.equal(avisos().length, 0, 'preguntar el precio no avisa');
+  enviar('quiero pagar el plan técnico');
+  assert.equal(avisos().length, 1, 'al querer pagar, Arlen se entera');
+  assert.ok(/quiere comprar o pagar/.test(avisos()[0]), avisos()[0]);
+  assert.ok(/gumroad/i.test(alCliente()[1]) && !/Le paso su caso/.test(alCliente()[1]), 'el cliente recibe su enlace, sin cambios');
+  enviar('ok, lo quiero, cómo pago');
+  assert.equal(avisos().length, 1, 'no se repite');
+  resp = J('[ARLEN] Muchas gracias por su compra. Arlen activa su licencia.');
+  enviar('ya pagué');
+  assert.equal(avisos().length, 2, 'el aviso de ya pagué no queda frenado');
+});
+
+test('28-dic: quierePagarFueraDeColombia_ no aplica a Colombia, a preguntas de precio ni a Automatismos', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  assert.equal(gs.quierePagarFueraDeColombia_(AS, 'quiero pagar', 'Perú'), true);
+  assert.equal(gs.quierePagarFueraDeColombia_(AS, 'quiero pagar', 'Colombia'), false);
+  assert.equal(gs.quierePagarFueraDeColombia_(AS, 'cuánto cuesta', 'México'), false);
+  assert.equal(gs.quierePagarFueraDeColombia_(gs.NEGOCIOS.automatismos, 'quiero pagar', ''), false);
 });

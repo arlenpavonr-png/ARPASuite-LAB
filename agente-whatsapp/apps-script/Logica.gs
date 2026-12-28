@@ -847,6 +847,14 @@ function leerRespuestaClaude_(resp) {
 }
 
 var MARCA_PASADO_A_ARLEN = 'pasado_a_arlen';
+/** Nota de la fila del sistema cuando se le avisa a Arlen que alguien de fuera de Colombia quiere pagar (28-dic-2026). */
+var MARCA_QUIERE_PAGAR = 'aviso_quiere_pagar';
+
+/** ¿Quiere pagar y paga por Gumroad? (en Colombia ya pasa a Arlen por la regla "compra"). Solo negocios que usan país. */
+function quierePagarFueraDeColombia_(negocio, texto, pais) {
+  if (!negocio || !negocio.usaPais || pais === 'Colombia') return false;
+  return decidirHandoff_(texto, { reglas: ['compra'], pais: '' }).pasar;
+}
 
 /** ¿Ya se le pasó (o avisó) el caso a Arlen en esta conversación? Se lee de la nota de las filas guardadas. */
 function yaSePasoAArlen_(historial) {

@@ -219,6 +219,7 @@ function procesarEvento_(ev, config, ahoraMs) {
     if (avisaFija) {
       avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
     }
+    if (!avisaFija) avisarSiQuierePagar_(config, negocio, ev, paisEf, vigente, fija, hoja, ahoraMs);
     pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
     return plan;
   }
@@ -254,6 +255,8 @@ function procesarEvento_(ev, config, ahoraMs) {
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
     avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
+  } else {
+    avisarSiQuierePagar_(config, negocio, ev, paisEf, vigente, revision.enviar, hoja, ahoraMs);
   }
   pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
   return plan;
@@ -263,6 +266,18 @@ function procesarEvento_(ev, config, ahoraMs) {
 function marcaEmergencia_(config, ev, texto) {
   if (config.phoneIdPrueba && ev.phoneNumberId === config.phoneIdPrueba) return '[EMERGENCIA] ' + texto;
   return texto;
+}
+
+/**
+ * Quiere pagar fuera de Colombia (Arlen, 28-dic-2026): el cliente recibe su respuesta normal (enlace de Gumroad) y ADEMÁS
+ * Arlen se entera, una sola vez por conversación. No cambia lo que lee el cliente ni calla al robot, y usa su propia
+ * marca para no frenar el aviso de "ya pagué", que puede llegar minutos después.
+ */
+function avisarSiQuierePagar_(config, negocio, ev, pais, historial, respuesta, hoja, ahoraMs) {
+  if (!quierePagarFueraDeColombia_(negocio, ev.texto, pais)) return;
+  if (historial.some(function (f) { return String(f.nota || '').indexOf(MARCA_QUIERE_PAGAR) !== -1; })) return;
+  guardarFila_(hoja, negocio, ev.cliente, '', 'sistema', 'aviso', 'Aviso a Arlen: el cliente quiere pagar.', '', MARCA_QUIERE_PAGAR, ahoraMs + 1);
+  avisarArlen_(config, negocio, ev, 'handoff_compra', historial, respuesta, null, false, '', 'aviso_pago_');
 }
 
 /** El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026). */
@@ -380,9 +395,9 @@ function enviarWhatsApp_(config, negocio, phoneNumberId, cliente, texto) {
  * Correo a Arlen con el caso. Para no llenarle el buzón, un aviso por chat cada
  * AVISO_HANDOFF_HORAS, salvo si es urgente (cliente molesto o respuesta bloqueada).
  */
-function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente, notaClaude) {
+function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente, notaClaude, prefijoClave) {
   var cache = CacheService.getScriptCache();
-  var clave = 'aviso_' + negocio.clave + '_' + ev.cliente;
+  var clave = (prefijoClave || 'aviso_') + negocio.clave + '_' + ev.cliente;
   if (!urgente && cache.get(clave)) return;
   cache.put(clave, '1', CONTESTADOR_DEFAULTS.AVISO_HANDOFF_HORAS * 3600);
   var textosCliente = historial.filter(function (f) { return f.rol === 'cliente'; })
