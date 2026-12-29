@@ -1749,3 +1749,20 @@ test('28-dic noche: si el WhatsApp del aviso no sale, no gasta el límite y el s
   sim.postear(ent, sim.texto(ent, cli, 'C', 'esto es una estafa, respondan'));
   assert.equal(avisos(), 1);
 });
+
+test('28-dic noche: por Gumroad el código llega solo al correo; nunca "Arlen activa su licencia" (en Colombia sí)', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  const enlace = 'Para México, el pago es por Gumroad: https://arpatech.gumroad.com/l/arpa-suite-tecnico';
+  const frase = 'Apenas pague, le llega su código de licencia al correo en pocos segundos. Si no le llega, escríbanos aquí.';
+  for (const cola of [' Cuando pague, Arlen activa su licencia.', '', ' ' + frase]) for (const plan of [{ pagoGumroad: true }, { pagoGumroad: true, yaPasado: true }]) {
+    const r = gs.revisarRespuesta_(AS, J(enlace + cola), plan, 'hoy').enviar;
+    assert.equal(r.split(frase).length, 2, r);
+    assert.ok(!/Arlen activa/.test(r) && r.includes('arpa-suite-tecnico') && /83 USD/.test(r), r);
+  }
+  const ya = gs.revisarRespuesta_(AS, J('[ARLEN] Muchas gracias por su compra. Arlen activa su licencia.'), { pagoGumroad: true }, 'hoy');
+  assert.ok(/código de licencia le llega al correo/.test(ya.enviar) && !/activa/.test(ya.enviar) && ya.handoff, ya.enviar);
+  const co = gs.revisarRespuesta_(AS, J('[ARLEN] Le paso su caso a Arlen, que le da los datos para pagar y activa su licencia.'), { pagoGumroad: false }, 'hoy').enviar;
+  assert.ok(/activa su licencia/.test(co) && !/código de licencia/.test(co), co);
+  const precio = gs.revisarRespuesta_(AS, J('El plan Técnico cuesta 83 USD, pago único.'), { pagoGumroad: true }, 'hoy').enviar;
+  assert.ok(!/código de licencia/.test(precio), precio);
+});
