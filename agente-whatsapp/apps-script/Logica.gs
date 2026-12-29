@@ -611,6 +611,7 @@ var MOTIVOS_LEGIBLES = {
   handoff_precio_instalacion: 'preguntó el precio de la instalación',
   handoff_visita: 'pidió una visita técnica',
   handoff_compra: 'quiere comprar o pagar',
+  handoff_ya_pago: 'dice que ya pagó o ya compró',
   handoff_persona: 'pidió hablar con una persona',
   handoff_descuento: 'pidió descuento o rebaja (lo confirma Arlen)',
   handoff_emergencia: 'preguntó por una emergencia (no se atienden)',
@@ -847,6 +848,17 @@ function leerRespuestaClaude_(resp) {
 }
 
 var MARCA_PASADO_A_ARLEN = 'pasado_a_arlen';
+
+/**
+ * Motivo que siempre se le avisa a Arlen: 'persona', 'molesto', 'ya_pago', 'compra' o '' (Arlen, 28-dic-2026). Solo ARPA Suite.
+ * Fuera de Colombia "quiero pagar" no es un pase (el robot da el enlace de Gumroad), pero Arlen se entera igual.
+ */
+function casoImportante_(negocio, handoff, texto, pais) {
+  if (!negocio || !negocio.usaPais) return '';
+  if (handoff === 'persona' || handoff === 'molesto') return handoff;
+  if (clienteYaPago_([texto])) return 'ya_pago';
+  return handoff === 'compra' || decidirHandoff_(texto, { reglas: ['compra'], pais: '' }).pasar ? 'compra' : '';
+}
 
 /** ¿Ya se le pasó (o avisó) el caso a Arlen en esta conversación? Se lee de la nota de las filas guardadas. */
 function yaSePasoAArlen_(historial) {

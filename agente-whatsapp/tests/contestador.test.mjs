@@ -1354,7 +1354,8 @@ test('v40: flujo completo Colombia — precio sin Claude ni aviso; comprar pasa 
   assert.equal(avisos(), 1, 'al querer comprar, un aviso');
   assert.ok(/Le paso su caso a Arlen/.test(alCliente()[1]));
   enviar('quiero hablar con una persona');
-  assert.equal(avisos(), 1, 'no hay un segundo aviso');
+  // Arlen, 28-dic-2026: pedir una persona siempre le llega, aunque el caso ya se haya pasado (antes: sin segundo aviso).
+  assert.equal(avisos(), 2, 'pedir una persona avisa aunque ya se haya pasado por compra');
   assert.ok(!/Le paso su caso a Arlen/.test(alCliente()[2]));
   assert.ok(/Arlen ya tiene su caso/.test(alCliente()[2]));
 });
@@ -1581,7 +1582,8 @@ test('FRENTE 1: pagar diciendo que está en Perú → Gumroad (sin pase); pagar 
   const sim = await import('../ensayo/simulador.mjs');
   const a = entornoPais_(sim);
   a.enviar('Estoy en Lima y quiero pagar');
-  assert.equal(a.avisos(), 0, 'fuera de Colombia no pasa a Arlen: va el enlace de Gumroad');
+  // Arlen, 28-dic-2026: el cliente recibe lo mismo (sin pase), pero Arlen se entera de que quiere pagar (antes: 0 avisos).
+  assert.equal(a.avisos(), 1, 'fuera de Colombia va el enlace de Gumroad y Arlen recibe un aviso');
   assert.ok(!/Le paso su caso a Arlen/.test(a.alCliente()[0]));
   const b = entornoPais_(sim);
   sim.postear(b.ent, sim.texto(b.ent, '525512345678', 'Cliente', 'Estoy en Bogotá y quiero pagar'));
@@ -1659,4 +1661,53 @@ test('FRENTE 10: la frase aprobada del enlace de pago ya no la bloquea el filtro
   assert.deepEqual([...gs.palabrasProhibidasEn_(frase, AS.palabrasProhibidas)], []);
   assert.ok(gs.palabrasProhibidasEn_('Sí, la app trae un link de pago para sus clientes.', AS.palabrasProhibidas).includes('prohibida_link_pago'));
   assert.ok(gs.palabrasProhibidasEn_('Puede mandar un enlace de pago desde la app.', AS.palabrasProhibidas).includes('prohibida_link_pago'));
+});
+
+test('28-dic: quiere pagar fuera de Colombia — recibe su enlace y Arlen se entera una sola vez; "ya pagué" avisa aparte', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  let resp = J('Para México, el pago es por Gumroad. Use este enlace: https://arpatech.gumroad.com/l/arpa-suite-tecnico');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: resp }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2027, 0, 4, 16);
+  const cli = '5215512345678';
+  const enviar = (t) => { ent.estado.reloj += 60000; sim.postear(ent, sim.texto(ent, cli, 'Cliente', t)); };
+  const alCliente = () => ent.estado.enviados.filter((m) => m.to === cli).map((m) => m.texto);
+  const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').map((m) => m.texto);
+  enviar('cuánto cuesta');
+  assert.equal(avisos().length, 0, 'preguntar el precio no avisa');
+  enviar('quiero pagar el plan técnico');
+  assert.equal(avisos().length, 1, 'al querer pagar, Arlen se entera');
+  assert.ok(/quiere comprar o pagar/.test(avisos()[0]), avisos()[0]);
+  assert.ok(/gumroad/i.test(alCliente()[1]) && !/Le paso su caso/.test(alCliente()[1]), 'el cliente recibe su enlace, sin cambios');
+  enviar('ok, lo quiero, cómo pago');
+  assert.equal(avisos().length, 1, 'no se repite');
+  resp = J('[ARLEN] Muchas gracias por su compra. Arlen activa su licencia.');
+  enviar('ya pagué');
+  assert.equal(avisos().length, 2, 'el aviso de ya pagué no queda frenado');
+});
+
+test('28-dic: quiere pagar, ya pagó, persona o molesto le llegan a Arlen aunque el caso ya se haya pasado días antes', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const casos = [['573001112233', 'quiero comprar, cómo pago'], ['5215512345678', 'ya pagué']];
+  const despues = [['esto es una estafa, nadie me responde', /molesto/], ['quiero hablar con una persona', /persona/], ['ya pagué por nequi', /ya pagó/]];
+  for (const [cli, primero] of casos) for (const [seg, motivo] of despues) {
+    const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: J('[ARLEN] Le paso su caso a Arlen.') }], stop_reason: 'end_turn' }) }),
+      { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+    const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').map((m) => m.texto);
+    ent.estado.reloj = Date.UTC(2027, 0, 4, 16);
+    sim.postear(ent, sim.texto(ent, cli, 'C', primero));
+    assert.equal(avisos().length, 1, primero);
+    ent.estado.reloj += 2 * 86400000;
+    sim.postear(ent, sim.texto(ent, cli, 'C', seg));
+    assert.equal(avisos().length, 2, primero + ' → ' + seg);
+    assert.ok(motivo.test(avisos()[1]), avisos()[1]);
+  }
+});
+
+test('28-dic: casoImportante_ no avisa por preguntar el precio ni aplica a Automatismos', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  assert.equal(gs.casoImportante_(AS, '', 'quiero pagar', 'Perú'), 'compra');
+  assert.equal(gs.casoImportante_(AS, 'precios', 'cuánto cuesta', 'México'), '');
+  assert.equal(gs.casoImportante_(AS, '', 'soy electricista en Lima', 'Perú'), '');
+  assert.equal(gs.casoImportante_(gs.NEGOCIOS.automatismos, 'compra', 'quiero pagar', ''), '');
 });

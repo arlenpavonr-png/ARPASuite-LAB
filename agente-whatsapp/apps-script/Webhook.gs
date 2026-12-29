@@ -219,6 +219,7 @@ function procesarEvento_(ev, config, ahoraMs) {
     if (avisaFija) {
       avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
     }
+    avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, fija, avisaFija);
     pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
     return plan;
   }
@@ -255,6 +256,7 @@ function procesarEvento_(ev, config, ahoraMs) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
     avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
   }
+  avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, revision.enviar, !!revision.handoff);
   pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
   return plan;
 }
@@ -263,6 +265,22 @@ function procesarEvento_(ev, config, ahoraMs) {
 function marcaEmergencia_(config, ev, texto) {
   if (config.phoneIdPrueba && ev.phoneNumberId === config.phoneIdPrueba) return '[EMERGENCIA] ' + texto;
   return texto;
+}
+
+/**
+ * Casos que SIEMPRE le llegan a Arlen (Arlen, 28-dic-2026): quiere pagar (en cualquier país), ya pagó, pide una persona o
+ * está molesto. Aunque el caso ya se le haya pasado antes: un aviso por motivo cada AVISO_HANDOFF_HORAS. Solo avisa a
+ * Arlen: no cambia lo que lee el cliente. yaAvisado = este mismo mensaje ya generó el aviso normal.
+ */
+function avisarCasoImportante_(config, negocio, ev, plan, pais, historial, respuesta, yaAvisado) {
+  var motivo = casoImportante_(negocio, plan.handoff, ev.texto, pais);
+  if (!motivo) return;
+  var prefijo = 'aviso_' + motivo + '_';
+  if (yaAvisado) {
+    CacheService.getScriptCache().put(prefijo + negocio.clave + '_' + ev.cliente, '1', CONTESTADOR_DEFAULTS.AVISO_HANDOFF_HORAS * 3600);
+    return;
+  }
+  avisarArlen_(config, negocio, ev, 'handoff_' + motivo, historial, respuesta, null, false, '', prefijo);
 }
 
 /** El cliente pidió una persona: el robot se calla en este chat hasta que Arlen lo reactive (4-dic-2026). */
@@ -380,9 +398,9 @@ function enviarWhatsApp_(config, negocio, phoneNumberId, cliente, texto) {
  * Correo a Arlen con el caso. Para no llenarle el buzón, un aviso por chat cada
  * AVISO_HANDOFF_HORAS, salvo si es urgente (cliente molesto o respuesta bloqueada).
  */
-function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente, notaClaude) {
+function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloqueada, urgente, notaClaude, prefijoClave) {
   var cache = CacheService.getScriptCache();
-  var clave = 'aviso_' + negocio.clave + '_' + ev.cliente;
+  var clave = (prefijoClave || 'aviso_') + negocio.clave + '_' + ev.cliente;
   if (!urgente && cache.get(clave)) return;
   cache.put(clave, '1', CONTESTADOR_DEFAULTS.AVISO_HANDOFF_HORAS * 3600);
   var textosCliente = historial.filter(function (f) { return f.rol === 'cliente'; })
