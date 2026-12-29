@@ -9,6 +9,9 @@ var CLAUDE_BETAS = 'server-side-fallback-2026-07-01';
 var HOJA_CONVERSACIONES = 'Conversaciones';
 var HOJA_TABLERO = 'Contactos'; // pestaña del Tablero de ventas
 var HOJA_REGISTRO = 'Registro';
+var MOTIVOS_IMPORTANTES = ['persona', 'molesto', 'ya_pago', 'compra'];
+// WhatsApp rechaza (429) dos mensajes muy seguidos al mismo número: se espera y se reintenta (28-dic-2026).
+var ESPERAS_429_MS = [6000, 9000];
 var COLUMNAS = ['fecha', 'ms', 'negocio', 'phone_number_id', 'cliente', 'nombre', 'rol', 'tipo', 'texto', 'wamid', 'nota'];
 
 /** Verificación del webhook (Meta llama con hub.mode, hub.verify_token y hub.challenge). */
@@ -37,7 +40,7 @@ function doPost(e) {
     var eventos = parsearWebhook_(payload);
     if (!eventos.length) return ContentService.createTextOutput('ok');
     var lock = LockService.getScriptLock();
-    if (!lock.tryLock(25000)) {
+    if (!lock.tryLock(60000)) {
       registrar_('error', 'lock', 'No se obtuvo el turno; Meta reintentará');
       return ContentService.createTextOutput('ok');
     }
@@ -142,6 +145,9 @@ function procesarEvento_(ev, config, ahoraMs) {
     guardarFila_(hoja, negocio, ev.cliente, ev.nombre, 'cliente', ev.msgTipo, ev.texto, ev.wamid, 'orden_reset', ev.timestampMs || ahoraMs);
     guardarFila_(hoja, negocio, reset.numero, '', 'sistema', 'reinicio',
       'Historial y pausa reiniciados por Arlen con #reset.', '', 'reinicio', ahoraMs);
+    // Conversación nueva = avisos nuevos: antes el límite de 6 h seguía vivo y la prueba siguiente no avisaba (28-dic-2026).
+    cache.removeAll(['aviso_'].concat(MOTIVOS_IMPORTANTES.map(function (m) { return 'aviso_' + m + '_'; }))
+      .map(function (pre) { return pre + negocio.clave + '_' + reset.numero; }));
     if (config.borrador) {
       avisarWhatsAppArlen_(config, negocio, ev, TEXTO_RESET, null);
     } else {
@@ -170,6 +176,14 @@ function procesarEvento_(ev, config, ahoraMs) {
         cache.put('viejos_hora', String(cuentaViejos + 1), 3600);
         avisarWhatsAppArlen_(config, negocio, ev, textoAvisoMensajeViejo_(ev.cliente, ev.texto), null);
       }
+    }
+    // Chat en pausa (pidió una persona): el robot no contesta, pero si el cliente se queja, quiere pagar o ya pagó,
+    // Arlen se entera (28-dic-2026: un cliente molesto en pausa no generaba ningún aviso).
+    if (plan.motivo === 'pausa_persona') {
+      var paisPausa = paisParaNegocio_(negocio, ev);
+      var hPausa = decidirHandoff_(ev.texto, { reglas: negocio.reglasHandoff, pais: paisPausa });
+      avisarCasoImportante_(config, negocio, ev, { handoff: hPausa.pasar ? hPausa.motivo : '' }, paisPausa, vigente,
+        '(nada: el chat está en pausa porque pidió una persona)', false);
     }
     return plan;
   }
@@ -216,10 +230,11 @@ function procesarEvento_(ev, config, ahoraMs) {
     var avisaFija = (negocio.sinAvisoFija || []).indexOf(plan.handoff) === -1 && (!yaPasado || (plan.handoff === 'persona' && !negocio.usaPais));
     entregar_(config, negocio, ev, fija, plan.motivo + ',respuesta_fija' + (avisaFija ? ',' + MARCA_PASADO_A_ARLEN : ''), hoja, ahoraMs);
     // Si pide una persona el aviso sale siempre, aunque ya se haya avisado hace poco por ese chat.
+    var salioFija = false;
     if (avisaFija) {
-      avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
+      salioFija = avisarArlen_(config, negocio, ev, plan.motivo, vigente, fija, null, plan.handoff === 'persona');
     }
-    avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, fija, avisaFija);
+    avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, fija, avisaFija, salioFija);
     pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
     return plan;
   }
@@ -252,11 +267,12 @@ function procesarEvento_(ev, config, ahoraMs) {
   var nota = [plan.motivo].concat(resp.reintento ? ['reintento_json'] : [], revision.motivos, revision.handoff ? [MARCA_PASADO_A_ARLEN] : [], claude.rechazo ? ['rechazo_claude'] : [], claude.error ? ['error_claude'] : []).join(',');
   var emergencia = revision.bloqueada || revision.motivos.indexOf('respuesta_vacia') !== -1 || revision.motivos.indexOf('formato_danado') !== -1;
   entregar_(config, negocio, ev, emergencia ? marcaEmergencia_(config, ev, revision.enviar) : revision.enviar, nota, hoja, ahoraMs);
+  var salioClaude = false;
   if (revision.handoff) {
     var urgente = plan.handoff === 'molesto' || revision.bloqueada;
-    avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
+    salioClaude = avisarArlen_(config, negocio, ev, nota, vigente, revision.enviar, revision.bloqueada ? claude.texto : null, urgente, revision.nota);
   }
-  avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, revision.enviar, !!revision.handoff);
+  avisarCasoImportante_(config, negocio, ev, plan, paisEf, vigente, revision.enviar, !!revision.handoff, salioClaude);
   pausarSiPidePersona_(negocio, plan, hoja, ev, ahoraMs);
   return plan;
 }
@@ -272,11 +288,12 @@ function marcaEmergencia_(config, ev, texto) {
  * está molesto. Aunque el caso ya se le haya pasado antes: un aviso por motivo cada AVISO_HANDOFF_HORAS. Solo avisa a
  * Arlen: no cambia lo que lee el cliente. yaAvisado = este mismo mensaje ya generó el aviso normal.
  */
-function avisarCasoImportante_(config, negocio, ev, plan, pais, historial, respuesta, yaAvisado) {
+function avisarCasoImportante_(config, negocio, ev, plan, pais, historial, respuesta, yaAvisado, salio) {
   var motivo = casoImportante_(negocio, plan.handoff, ev.texto, pais);
   if (!motivo) return;
   var prefijo = 'aviso_' + motivo + '_';
   if (yaAvisado) {
+    if (!salio && config.whatsappArlen) return; // el WhatsApp no salió: no gasta el límite de este motivo
     CacheService.getScriptCache().put(prefijo + negocio.clave + '_' + ev.cliente, '1', CONTESTADOR_DEFAULTS.AVISO_HANDOFF_HORAS * 3600);
     return;
   }
@@ -437,8 +454,11 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
   ].join('\n');
   var prioridad = lead.urgencia === 'ALTA' ? '[PRIORIDAD ALTA] ' : '';
   enviarCorreo_(config, (urgente ? '[URGENTE] ' : '') + prioridad + 'Pasar a Arlen: ' + (ev.nombre || '+' + ev.cliente) + ' (' + negocio.nombre + ')', cuerpo);
-  avisarWhatsAppArlen_(config, negocio, ev, (urgente ? '[URGENTE] ' : '') + prioridad +
+  var salio = avisarWhatsAppArlen_(config, negocio, ev, (urgente ? '[URGENTE] ' : '') + prioridad +
     textoAvisoWhatsApp_('pasar', negocio, ev, motivo, respuesta), /persona/.test(motivo) ? plantillaPersona_(ev) : null);
+  // Si el WhatsApp no salió, el aviso no cuenta: el próximo mensaje de ese cliente vuelve a avisar (el correo sí salió).
+  if (!salio && config.whatsappArlen) cache.remove(clave);
+  return salio;
 }
 
 /**
@@ -463,10 +483,15 @@ function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
     var cuerpo = { messaging_product: 'whatsapp', recipient_type: 'individual', to: config.whatsappArlen };
     for (var k in intentos[i]) cuerpo[k] = intentos[i][k];
     try {
-      var r = UrlFetchApp.fetch(pedido.url, {
-        method: 'post', contentType: 'application/json', headers: pedido.headers,
-        payload: JSON.stringify(cuerpo), muteHttpExceptions: true
-      });
+      var r = null;
+      for (var vez = 0; vez <= ESPERAS_429_MS.length; vez++) {
+        if (vez) Utilities.sleep(ESPERAS_429_MS[vez - 1]);
+        r = UrlFetchApp.fetch(pedido.url, {
+          method: 'post', contentType: 'application/json', headers: pedido.headers,
+          payload: JSON.stringify(cuerpo), muteHttpExceptions: true
+        });
+        if (r.getResponseCode() !== 429) break;
+      }
       if (r.getResponseCode() === 200) {
         var ok = JSON.parse(r.getContentText() || '{}');
         registrar_('info', 'whatsapp_arlen_ok', intentos[i].type + ' · ' + ((ok.messages && ok.messages[0] && ok.messages[0].id) || ''));

@@ -92,7 +92,9 @@ export function crearEntorno(opciones = {}) {
           const e = estado.cache[k];
           return e && e.hasta > estado.reloj ? e.v : null;
         },
-        put: (k, v, seg) => { estado.cache[k] = { v, hasta: estado.reloj + (seg || 600) * 1000 }; }
+        put: (k, v, seg) => { estado.cache[k] = { v, hasta: estado.reloj + (seg || 600) * 1000 }; },
+        remove: (k) => { delete estado.cache[k]; },
+        removeAll: (ks) => { ks.forEach((k) => { delete estado.cache[k]; }); }
       })
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -102,12 +104,18 @@ export function crearEntorno(opciones = {}) {
     },
     MailApp: { sendEmail: (m) => estado.correos.push(m) },
     ContentService: { createTextOutput: (s) => ({ contenido: s, getContent: () => s }) },
-    Utilities: { sleep() {}, getUuid: () => crypto.randomUUID() },
+    Utilities: { sleep(ms) { estado.reloj += ms || 0; }, getUuid: () => crypto.randomUUID() },
     UrlFetchApp: {
       fetch: (url, opts) => {
         if (url.indexOf('https://api.anthropic.com/') === 0) return fetchClaude(url, opts);
         if (url.indexOf('https://graph.facebook.com/') === 0 || url.indexOf('https://waba-v2.360dialog.io/') === 0) {
           const body = JSON.parse(opts.payload);
+          // opciones.separacionMs: WhatsApp rechaza dos mensajes muy seguidos al mismo número (28-dic-2026).
+          const previo = estado.enviados.filter((m) => m.to === body.to).pop();
+          if (opciones.rechazar && opciones.rechazar(body)) return { getResponseCode: () => 429, getContentText: () => '{"error":"Too many requests for one number"}\n' };
+          if (opciones.separacionMs && previo && estado.reloj - previo.ms < opciones.separacionMs) {
+            return { getResponseCode: () => 429, getContentText: () => '{"error":"Too many requests for one number"}\n' };
+          }
           const id = 'wamid.enviado.' + (estado.enviados.length + 1);
           estado.enviados.push({ url, to: body.to, texto: body.text.body, id, ms: estado.reloj, headers: opts.headers || {} });
           return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ messages: [{ id }] }) };
