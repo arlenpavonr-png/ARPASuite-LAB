@@ -922,6 +922,24 @@ function agregarAclaracionUsd_(texto) {
   return lineas.join('\n') + '\n' + frase;
 }
 
+/**
+ * En Gumroad la licencia NO la activa Arlen: el código sale solo al correo (compra de prueba del 9-jul-2026: 17 s).
+ * Gerente General, 28-dic-2026. Se corrige por código, sin depender del modelo. Nunca para Colombia (plan.pagoGumroad).
+ */
+var LICENCIA_AL_PAGAR = 'Apenas pague, le llega su código de licencia al correo en pocos segundos. Si no le llega, escríbanos aquí.';
+var LICENCIA_YA_PAGO = 'Su código de licencia le llega al correo de la compra en pocos segundos. Si no le llega, escríbanos aquí.';
+function licenciaGumroad_(texto) {
+  // El enlace cierra la frase: así, al quitar la siguiente, nunca se pierde el enlace.
+  var t = String(texto || '').replace(/(https?:\/\/\S+)[ \t]+(?=[A-ZÁÉÍÓÚÑ¿¡])/g, '$1\n');
+  var sin = quitarFrases_(t, /Arlen[^.!?\n]*\bactiv|\bactiv[^.!?\n]*licencia[^.!?\n]*Arlen/);
+  if (/gumroad\.com\/l\//i.test(t)) {
+    sin = quitarFrases_(sin, /c[oó]digo de licencia|si no le lleg/);
+    return (sin ? sin + '\n' : '') + LICENCIA_AL_PAGAR;
+  }
+  if (sin === t.trim()) return t;
+  return /c[oó]digo de licencia/i.test(sin) ? sin : (sin ? sin + '\n' : '') + LICENCIA_YA_PAGO;
+}
+
 /** Si "Gumroad" sale en más de una frase, deja solo la primera (los enlaces gumroad.com no cuentan). */
 function unaVezGumroad_(texto) {
   var frases = String(texto || '').split(/(?<=[.!?])[ \t]+(?=[A-ZÁÉÍÓÚ¿¡])/);
@@ -1078,7 +1096,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   }
   // Ya se le pasó el caso: no se vuelve a pedir el correo ni el plan (Gerente General, 13-dic-2026).
   if (plan && plan.yaPasado && negocio.usaPais) {
-    var sinDatos = quitarFrases_(limpio, /correo|e-?mail|qu[eé] plan compr/);
+    var sinDatos = quitarFrases_(limpio, /(?<!c[oó]digo de licencia[^.!?\n]*)(correo|e-?mail)|qu[eé] plan compr/);
     if (sinDatos) limpio = sinDatos;
   }
   // "¿Cómo hace hoy sus cotizaciones?" una sola vez por conversación.
@@ -1090,7 +1108,7 @@ function revisarRespuesta_(negocio, textoClaude, plan, cuando) {
   limpio = limpio.replace(/\bSube su logo/g, 'Suba su logo').replace(/\bsube su logo/g, 'suba su logo');
   // "Gumroad" una sola vez por respuesta.
   if (negocio.usaPais) limpio = unaVezGumroad_(limpio);
-  if (negocio.usaPais && plan && plan.pagoGumroad) limpio = agregarAclaracionUsd_(limpio);
+  if (negocio.usaPais && plan && plan.pagoGumroad) limpio = licenciaGumroad_(agregarAclaracionUsd_(limpio));
   if (negocio.usaPais) limpio = limpio.replace(/Fuera de (Colombia|México|Mexico),?\s*el pago/g, 'El pago');
   var filtro = filtrarPrecios_(limpio, negocio.preciosPermitidos,
     { permiteUsd: !!negocio.permiteUsd, revisaInstalacion: negocio.revisaInstalacion });

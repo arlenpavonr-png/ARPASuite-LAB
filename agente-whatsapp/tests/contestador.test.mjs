@@ -1711,3 +1711,58 @@ test('28-dic: casoImportante_ no avisa por preguntar el precio ni aplica a Autom
   assert.equal(gs.casoImportante_(AS, '', 'soy electricista en Lima', 'Perú'), '');
   assert.equal(gs.casoImportante_(gs.NEGOCIOS.automatismos, 'compra', 'quiero pagar', ''), '');
 });
+
+test('28-dic noche: la prueba real de Arlen — llegan los 4 avisos aunque WhatsApp rechace mensajes seguidos y el chat esté en pausa', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  for (const borrador of ['SI', 'NO']) {
+    const ent = sim.instalar(sim.crearEntorno({ silencioso: true, separacionMs: 6000, claude: () => ({ content: [{ type: 'text', text: J('Para México, el pago es por Gumroad.') }], stop_reason: 'end_turn' }) }),
+      { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: borrador });
+    ent.estado.reloj = Date.UTC(2026, 11, 29, 1, 55);
+    const enviar = (t) => { const n = ent.estado.enviados.length; ent.estado.reloj += 90000; sim.postear(ent, sim.texto(ent, '573003208557', 'Arlen', t));
+      return ent.estado.enviados.slice(n).map((m) => m.texto).filter((x) => /Pasar a Arlen/.test(x)); };
+    assert.equal(enviar('Hola, quiero comprar la licencia  Pyme, como hago?').length, 1);
+    enviar('#reset');
+    const casos = [['Estoy en México y quiero pagar el plan tecnico', /quiere comprar o pagar/], ['Quiero hablar con una persona', /persona/],
+      ['Esto no funciona y estoy molesto, ya perdí dos cotizaciones', /molesto/], ['Ya pagué', /ya pagó/]];
+    for (const [t, motivo] of casos) {
+      const a = enviar(t);
+      assert.equal(a.length, 1, 'borrador ' + borrador + ': ' + t);
+      assert.ok(motivo.test(a[0]), a[0]);
+    }
+    assert.equal(enviar('Esto es pésimo').length, 0, 'mismo motivo: no se repite');
+  }
+});
+
+test('28-dic noche: si el WhatsApp del aviso no sale, no gasta el límite y el siguiente mensaje vuelve a avisar', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  let caido = true;
+  const cli = '5215512345678';
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true, rechazar: (b) => caido && b.to === '573003208557', claude: () => ({ content: [{ type: 'text', text: J('[ARLEN] Le paso su caso a Arlen.') }], stop_reason: 'end_turn' }) }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557', MODO_BORRADOR: 'NO' });
+  ent.estado.reloj = Date.UTC(2027, 0, 4, 16);
+  const avisos = () => ent.estado.enviados.filter((m) => m.to === '573003208557').length;
+  sim.postear(ent, sim.texto(ent, cli, 'C', 'esto es una estafa'));
+  assert.equal(avisos(), 0);
+  assert.ok(ent.estado.correos.some((c) => /Pasar a Arlen/.test(c.subject)), 'el correo sale igual');
+  caido = false;
+  ent.estado.reloj += 60000;
+  sim.postear(ent, sim.texto(ent, cli, 'C', 'esto es una estafa, respondan'));
+  assert.equal(avisos(), 1);
+});
+
+test('28-dic noche: por Gumroad el código llega solo al correo; nunca "Arlen activa su licencia" (en Colombia sí)', () => {
+  const AS = gs.NEGOCIOS.arpasuite;
+  const enlace = 'Para México, el pago es por Gumroad: https://arpatech.gumroad.com/l/arpa-suite-tecnico';
+  const frase = 'Apenas pague, le llega su código de licencia al correo en pocos segundos. Si no le llega, escríbanos aquí.';
+  for (const cola of [' Cuando pague, Arlen activa su licencia.', '', ' ' + frase]) for (const plan of [{ pagoGumroad: true }, { pagoGumroad: true, yaPasado: true }]) {
+    const r = gs.revisarRespuesta_(AS, J(enlace + cola), plan, 'hoy').enviar;
+    assert.equal(r.split(frase).length, 2, r);
+    assert.ok(!/Arlen activa/.test(r) && r.includes('arpa-suite-tecnico') && /83 USD/.test(r), r);
+  }
+  const ya = gs.revisarRespuesta_(AS, J('[ARLEN] Muchas gracias por su compra. Arlen activa su licencia.'), { pagoGumroad: true }, 'hoy');
+  assert.ok(/código de licencia le llega al correo/.test(ya.enviar) && !/activa/.test(ya.enviar) && ya.handoff, ya.enviar);
+  const co = gs.revisarRespuesta_(AS, J('[ARLEN] Le paso su caso a Arlen, que le da los datos para pagar y activa su licencia.'), { pagoGumroad: false }, 'hoy').enviar;
+  assert.ok(/activa su licencia/.test(co) && !/código de licencia/.test(co), co);
+  const precio = gs.revisarRespuesta_(AS, J('El plan Técnico cuesta 83 USD, pago único.'), { pagoGumroad: true }, 'hoy').enviar;
+  assert.ok(!/código de licencia/.test(precio), precio);
+});
