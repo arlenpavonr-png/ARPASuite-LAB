@@ -1807,3 +1807,17 @@ test('30-dic: pasadas 24 h sin escribir Arlen, el aviso sale con la plantilla; d
   sim.postear(ent, sim.texto(ent, '573001112233', 'Carolina', 'quiero comprar, cómo pago'));
   assert.ok(!avisos(ent)[0].plantilla && /Pasar a Arlen/.test(avisos(ent)[0].texto));
 });
+
+test('30-dic: probarPlantillaAviso manda la plantilla solo a Arlen aunque la ventana esté abierta, y la deja como estaba', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557' });
+  const clave = 'ARLEN_VENTANA_' + sim.PHONE_ID_PRUEBA;
+  ent.estado.props[clave] = String(ent.estado.reloj);
+  const antes = ent.estado.props[clave];
+  assert.equal(ent.gs.probarPlantillaAviso(), true);
+  assert.equal(ent.estado.enviados.length, 1);
+  assert.equal(ent.estado.enviados[0].to, '573003208557');
+  assert.equal(ent.estado.enviados[0].plantilla.name, 'aviso_pasar_a_arlen');
+  assert.equal(ent.estado.props[clave], antes);
+});

@@ -53,6 +53,7 @@ export function crearEntorno(opciones = {}) {
   };
   const props = {
     getProperty: (k) => (k in estado.props ? estado.props[k] : null),
+    deleteProperty: (k) => { delete estado.props[k]; },
     setProperty: (k, v) => { estado.props[k] = String(v); }
   };
   const RealDate = Date;
