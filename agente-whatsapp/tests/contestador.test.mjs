@@ -1766,3 +1766,58 @@ test('28-dic noche: por Gumroad el código llega solo al correo; nunca "Arlen ac
   const precio = gs.revisarRespuesta_(AS, J('El plan Técnico cuesta 83 USD, pago único.'), { pagoGumroad: true }, 'hoy').enviar;
   assert.ok(!/código de licencia/.test(precio), precio);
 });
+
+test('30-dic: pasadas 24 h sin escribir Arlen, el aviso sale con la plantilla; dentro de las 24 h, con el texto normal', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ARLEN = '573003208557';
+  const entorno = (extra) => {
+    const ent = sim.instalar(sim.crearEntorno({ silencioso: true, claude: () => ({ content: [{ type: 'text', text: J('[ARLEN] Le paso su caso a Arlen.') }], stop_reason: 'end_turn' }) }),
+      { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: ARLEN, MODO_BORRADOR: 'NO', ...extra });
+    ent.estado.reloj = Date.UTC(2027, 0, 5, 16);
+    return ent;
+  };
+  const avisos = (ent) => ent.estado.enviados.filter((m) => m.to === ARLEN);
+  const casos = [['quiero comprar, cómo pago', /quiere comprar/], ['ya pagué por nequi', /pagar|pagó/], ['quiero hablar con una persona', /persona/], ['esto es una\nestafa', /molesto/]];
+  for (const [t, motivo] of casos) {
+    const ent = entorno({ PLANTILLA_AVISO_APROBADA: 'SI' });
+    sim.postear(ent, sim.texto(ent, '573001112233', 'Carolina', t));
+    const [a, ...mas] = avisos(ent);
+    assert.equal(mas.length, 0, 'un solo aviso: ' + t);
+    assert.equal(a.plantilla.name, 'aviso_pasar_a_arlen');
+    const datos = a.plantilla.components[0].parameters.map((x) => x.text);
+    assert.equal(datos.length, 4);
+    assert.equal(datos[0], 'Carolina');
+    assert.match(datos[1], motivo);
+    assert.equal(datos[3], '573001112233');
+    for (const d of datos) assert.ok(d && !/[\r\n\t]/.test(d), d);
+  }
+  // Arlen escribió hace 1 h: texto normal. Hace 25 h: plantilla.
+  for (const [horas, plantilla] of [[1, false], [23, false], [25, true]]) {
+    const ent = entorno({ PLANTILLA_AVISO_APROBADA: 'SI' });
+    sim.postear(ent, sim.texto(ent, ARLEN, 'Arlen', '#reset'));
+    const antes = avisos(ent).length;
+    ent.estado.reloj += horas * 3600000;
+    sim.postear(ent, sim.texto(ent, '573001112233', 'Carolina', 'quiero comprar, cómo pago'));
+    const nuevos = avisos(ent).slice(antes);
+    assert.equal(nuevos.length, 1);
+    assert.equal(!!nuevos[0].plantilla, plantilla, horas + ' h');
+  }
+  // Sin aprobar la plantilla: todo igual que antes.
+  const ent = entorno({});
+  sim.postear(ent, sim.texto(ent, '573001112233', 'Carolina', 'quiero comprar, cómo pago'));
+  assert.ok(!avisos(ent)[0].plantilla && /Pasar a Arlen/.test(avisos(ent)[0].texto));
+});
+
+test('30-dic: probarPlantillaAviso manda la plantilla solo a Arlen aunque la ventana esté abierta, y la deja como estaba', async () => {
+  const sim = await import('../ensayo/simulador.mjs');
+  const ent = sim.instalar(sim.crearEntorno({ silencioso: true }),
+    { PHONE_ID_AUTOMATISMOS: '999', PHONE_ID_ARPASUITE: sim.PHONE_ID_PRUEBA, WHATSAPP_ARLEN: '573003208557' });
+  const clave = 'ARLEN_VENTANA_' + sim.PHONE_ID_PRUEBA;
+  ent.estado.props[clave] = String(ent.estado.reloj);
+  const antes = ent.estado.props[clave];
+  assert.equal(ent.gs.probarPlantillaAviso(), true);
+  assert.equal(ent.estado.enviados.length, 1);
+  assert.equal(ent.estado.enviados[0].to, '573003208557');
+  assert.equal(ent.estado.enviados[0].plantilla.name, 'aviso_pasar_a_arlen');
+  assert.equal(ent.estado.props[clave], antes);
+});

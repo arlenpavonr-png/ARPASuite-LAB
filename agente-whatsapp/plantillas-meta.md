@@ -1,8 +1,25 @@
-# Plantillas de WhatsApp para Meta (borrador, NO enviadas a Meta)
+# Plantillas de WhatsApp para Meta
 
 Preparadas el 4-dic-2026. Se crean en WhatsApp Manager → Plantillas de mensajes → Crear, solo con el sí de
 Arlen y cuando el número del robot esté conectado (315 187 8378 si se reactiva; si no, una SIM nueva).
 El 300 568 3914 no se toca.
+
+## aviso_pasar_a_arlen (aviso a Arlen) — ENVIADA A META el 30-dic-2026
+
+- Categoría: **Utilidad** · Idioma: **Spanish (COL)** (`es_CO`) · Validez: 12 horas (la estándar son 10 minutos)
+- Cuenta: **Arpasuite** (id 28084129411190283), la del 301. `cliente_pide_persona` está en OTRA cuenta y no sirve aquí.
+- Cuándo: cualquier aviso "Pasar a Arlen" si Arlen no le ha escrito al número del robot en las últimas 24 horas.
+  Dentro de las 24 horas sale el texto normal. El correo sale siempre.
+- Se prende con la propiedad `PLANTILLA_AVISO_APROBADA` = `SI`, solo cuando Meta la apruebe.
+
+```
+Pasar a Arlen: {{1}} espera su respuesta en ARPA Suite.
+Motivo: {{2}}.
+Último mensaje: "{{3}}"
+Para contestarle, abra wa.me/{{4}} desde su celular.
+```
+
+Datos: nombre, motivo, último mensaje (máximo 200 letras) y número. Los ejemplos enviados a Meta son inventados.
 
 ## cliente_pide_persona (aviso a Arlen)
 

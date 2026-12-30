@@ -33,6 +33,9 @@
  *                           llegan también por WhatsApp desde el número del robot (Arlen, 4-dic-2026). Sin él, solo correo.
  *   PLANTILLA_PERSONA_APROBADA SI cuando Meta apruebe la plantilla cliente_pide_persona: si el texto libre no sale
  *                           (Arlen no le ha escrito al número del robot en 24 h), se manda la plantilla.
+ *   PLANTILLA_AVISO_APROBADA SI cuando Meta apruebe la plantilla aviso_pasar_a_arlen (30-dic-2026): si Arlen no le ha
+ *                           escrito al número del robot en 24 h, el aviso "Pasar a Arlen" sale con la plantilla.
+ *   ARLEN_VENTANA_<id>      Lo escribe el contestador (no tocar): cuándo escribió Arlen por última vez a ese número.
  *   SILENCIO_HORAS          Opcional. Horas que se calla en un chat después de que Arlen escribe. Por defecto 12.
  *   NUMEROS_EXCLUIDOS       Opcional. Números que nunca se responden, separados por coma (573001112233,...).
  *   FESTIVOS_EXTRA          Opcional. Fechas AAAA-MM-DD sin atención, separadas por coma.
@@ -89,6 +92,7 @@ function leerConfig_() {
     correoArlen: prop_('CORREO_ARLEN'),
     whatsappArlen: soloDigitos_(prop_('WHATSAPP_ARLEN')),
     plantillaPersona: propSi_('PLANTILLA_PERSONA_APROBADA'),
+    plantillaAviso: propSi_('PLANTILLA_AVISO_APROBADA'),
     silencioHoras: propNumero_('SILENCIO_HORAS', CONTESTADOR_DEFAULTS.SILENCIO_HORAS),
     excluidos: listaNumeros_(prop_('NUMEROS_EXCLUIDOS')),
     festivosExtra: prop_('FESTIVOS_EXTRA').split(',').map(function (s) { return s.trim(); }).filter(Boolean),

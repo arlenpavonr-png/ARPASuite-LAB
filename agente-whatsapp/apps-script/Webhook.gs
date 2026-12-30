@@ -113,6 +113,10 @@ function procesarEvento_(ev, config, ahoraMs) {
     return plan;
   }
   if (ev.wamid) cache.put('w_' + ev.wamid, '1', 21600);
+  // Cada mensaje de Arlen al número del robot abre 24 h para mandarle avisos de texto (regla de Meta).
+  if (ev.tipo === 'mensaje' && config.whatsappArlen && String(ev.cliente) === config.whatsappArlen) {
+    PropertiesService.getScriptProperties().setProperty('ARLEN_VENTANA_' + ev.phoneNumberId, String(ev.timestampMs || ahoraMs));
+  }
 
   // "#arpasuite" / "#automatismos": se confirma y no se manda a Claude. La fila es del sistema (no entra al historial de Claude).
   if (modo && modo.orden) {
@@ -455,7 +459,8 @@ function avisarArlen_(config, negocio, ev, motivo, historial, respuesta, bloquea
   var prioridad = lead.urgencia === 'ALTA' ? '[PRIORIDAD ALTA] ' : '';
   enviarCorreo_(config, (urgente ? '[URGENTE] ' : '') + prioridad + 'Pasar a Arlen: ' + (ev.nombre || '+' + ev.cliente) + ' (' + negocio.nombre + ')', cuerpo);
   var salio = avisarWhatsAppArlen_(config, negocio, ev, (urgente ? '[URGENTE] ' : '') + prioridad +
-    textoAvisoWhatsApp_('pasar', negocio, ev, motivo, respuesta), /persona/.test(motivo) ? plantillaPersona_(ev) : null);
+    textoAvisoWhatsApp_('pasar', negocio, ev, motivo, respuesta),
+    config.plantillaAviso ? plantillaAviso_(ev, motivo) : (/persona/.test(motivo) ? plantillaPersona_(ev) : null));
   // Si el WhatsApp no salió, el aviso no cuenta: el próximo mensaje de ese cliente vuelve a avisar (el correo sí salió).
   if (!salio && config.whatsappArlen) cache.remove(clave);
   return salio;
@@ -478,7 +483,13 @@ function avisarWhatsAppArlen_(config, negocio, ev, texto, plantilla) {
     return false;
   }
   var intentos = [{ type: 'text', text: { preview_url: false, body: texto } }];
-  if (plantilla && config.plantillaPersona) intentos.push({ type: 'template', template: plantilla });
+  if (plantilla && plantilla.name === 'aviso_pasar_a_arlen') {
+    // Fuera de las 24 h Meta acepta el texto (200) y después no lo entrega: por eso la plantilla va PRIMERO.
+    var abierta = ventanaAbierta_(prop_('ARLEN_VENTANA_' + ev.phoneNumberId), Date.now());
+    intentos[abierta ? 'push' : 'unshift']({ type: 'template', template: plantilla });
+  } else if (plantilla && config.plantillaPersona) {
+    intentos.push({ type: 'template', template: plantilla });
+  }
   for (var i = 0; i < intentos.length; i++) {
     var cuerpo = { messaging_product: 'whatsapp', recipient_type: 'individual', to: config.whatsappArlen };
     for (var k in intentos[i]) cuerpo[k] = intentos[i][k];

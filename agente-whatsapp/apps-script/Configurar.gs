@@ -143,6 +143,30 @@ function enviarMensajeRevision() {
   console.log('Enviar → ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
 }
 
+/**
+ * Prueba de la plantilla aviso_pasar_a_arlen (30-dic-2026): se la manda SOLO a Arlen, con datos inventados, aunque la
+ * ventana de 24 h esté abierta. Es un envío real y se cobra. Correr con la plantilla ya aprobada por Meta.
+ */
+function probarPlantillaAviso() {
+  var config = leerConfig_();
+  var ev = {
+    phoneNumberId: config.phoneIds.arpasuite, cliente: '573001112233', nombre: 'PRUEBA Carolina',
+    msgTipo: 'text', texto: 'Quiero comprar la licencia (prueba, no es un cliente)'
+  };
+  var props = PropertiesService.getScriptProperties();
+  var clave = 'ARLEN_VENTANA_' + ev.phoneNumberId;
+  var antes = props.getProperty(clave);
+  props.deleteProperty(clave);
+  try {
+    var salio = avisarWhatsAppArlen_(config, NEGOCIOS.arpasuite, ev, 'PRUEBA: la plantilla no salió, este es el texto de respaldo.',
+      plantillaAviso_(ev, 'quiere comprar o pagar'));
+    console.log(salio ? 'Enviado. En el Registro debe decir "template".' : 'No salió: mire el Registro.');
+    return salio;
+  } finally {
+    if (antes) props.setProperty(clave, antes);
+  }
+}
+
 /** Una vez: deja el robot con el modelo económico Haiku 5.5 (Arlen, 26-oct). Después correr probarClaude. */
 function usarHaiku() {
   PropertiesService.getScriptProperties().setProperty('CLAUDE_MODELO', 'claude-haiku-5-5');

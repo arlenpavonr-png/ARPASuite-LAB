@@ -1203,6 +1203,27 @@ function textoAvisoWhatsApp_(tipo, negocio, ev, motivo, respuesta) {
     '\nÚltimo mensaje: "' + ultimo + '"\nResponder: wa.me/' + ev.cliente;
 }
 
+/** ¿Sigue abierta la ventana de 24 h de Meta? (con 10 minutos de margen). Sin dato, se toma como cerrada. */
+function ventanaAbierta_(ultimoMs, ahoraMs) {
+  var t = Number(ultimoMs) || 0;
+  return t > 0 && ahoraMs - t < 24 * 3600000 - 10 * 60000;
+}
+
+/** Plantilla aviso_pasar_a_arlen (Utilidad, es_CO, 30-dic-2026): nombre, motivo, último mensaje y número para wa.me. */
+function plantillaAviso_(ev, motivo) {
+  var datos = [
+    textoCorto_(ev.nombre, 60, true) || 'Sin nombre',
+    textoCorto_(motivoLegible_(motivo), 200, true),
+    textoCorto_(ev.texto, 200, true) || '(' + (ev.msgTipo || 'mensaje') + ')',
+    String(ev.cliente)
+  ];
+  return {
+    name: 'aviso_pasar_a_arlen',
+    language: { code: 'es_CO' },
+    components: [{ type: 'body', parameters: datos.map(function (t) { return { type: 'text', text: t }; }) }]
+  };
+}
+
 /** Plantilla cliente_pide_persona (Utilidad, es_CO): nombre, teléfono, último mensaje y número para wa.me. */
 function plantillaPersona_(ev) {
   var datos = [
