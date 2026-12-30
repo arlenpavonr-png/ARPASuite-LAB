@@ -117,7 +117,7 @@ export function crearEntorno(opciones = {}) {
             return { getResponseCode: () => 429, getContentText: () => '{"error":"Too many requests for one number"}\n' };
           }
           const id = 'wamid.enviado.' + (estado.enviados.length + 1);
-          estado.enviados.push({ url, to: body.to, texto: body.text.body, id, ms: estado.reloj, headers: opts.headers || {} });
+          estado.enviados.push({ url, to: body.to, texto: body.text ? body.text.body : '', plantilla: body.template || null, id, ms: estado.reloj, headers: opts.headers || {} });
           return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ messages: [{ id }] }) };
         }
         throw new Error('URL no simulada: ' + url);
